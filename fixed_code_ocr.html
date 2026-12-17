@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>固定コードOCRスキャナー</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#222;background:#f4f6f8}
+*{box-sizing:border-box}body{margin:0;padding:14px;max-width:1100px;margin-inline:auto}
+h1{font-size:1.25rem;margin:0 0 12px}.toolbar,.panel{background:#fff;border:1px solid #d9dee5;border-radius:10px;padding:12px;margin:10px 0}
+button,select,input,textarea{font:inherit}button{border:0;border-radius:7px;padding:9px 13px;background:#1769aa;color:white;cursor:pointer}
+button.secondary{background:#596574}button:disabled{opacity:.5;cursor:default}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.status{font-size:.9rem;color:#52606d;margin-top:8px}
+.stage{position:relative;background:#111;border-radius:10px;overflow:hidden;line-height:0}
+video{display:block;width:100%;height:auto;max-height:65vh;object-fit:contain}
+canvas#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.result{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.tile{background:#f0f4f8;padding:10px;border-radius:8px}.tile small{display:block;color:#5d6874}.tile strong{font-size:1.15rem}
+details summary{cursor:pointer;font-weight:600}textarea{width:100%;min-height:190px;font-family:ui-monospace,monospace;font-size:.85rem;padding:9px;border:1px solid #ccd3dc;border-radius:7px}
+input[type=number]{width:90px;padding:6px;border:1px solid #ccd3dc;border-radius:6px}
+.note{font-size:.86rem;color:#5b6570;line-height:1.5}
+#log{white-space:pre-wrap;max-height:130px;overflow:auto;font-size:.82rem;color:#46515d}
+@media(min-width:700px){body{padding:22px}}
+</style>
+</head>
+<body>
+<h1>固定コード OCRスキャナー</h1>
+<div class="toolbar">
+  <div class="controls">
+    <button id="start">カメラ開始</button>
+    <button id="stop" class="secondary" disabled>停止</button>
+    <button id="scan" class="secondary" disabled>今すぐ読み取り</button>
+    <label><input id="auto" type="checkbox" checked> 1秒ごとに自動読み取り</label>
+  </div>
+  <div class="controls" style="margin-top:10px">
+    <label>カメラ <select id="camera"><option value="">自動選択</option></select></label>
+    <label>年の基準 <input id="decade" type="number" value="2020" step="10">年代</label>
+  </div>
+  <div id="status" class="status">カメラ開始を押してください。初回はOCRエンジンを読み込みます。</div>
+</div>
+
+<div class="stage">
+  <video id="video" playsinline muted></video>
+  <canvas id="overlay"></canvas>
+</div>
+
+<div class="panel">
+  <strong>最新の読み取り結果</strong>
+  <div class="result" style="margin-top:9px">
+    <div class="tile"><small>認識コード</small><strong id="raw">---</strong></div>
+    <div class="tile"><small>デコード日付</small><strong id="date">---</strong></div>
+    <div class="tile"><small>時刻</small><strong id="time">---</strong></div>
+    <div class="tile"><small>ライン記号</small><strong id="line">---</strong></div>
+  </div>
+  <p class="note">認識した文字列の位置に枠を表示し、その近くに変換結果を重ねます。読み取りが失敗した場合、前回の表示は次の読み取りまで残ります。</p>
+</div>
+
+<div class="panel">
+<details>
+  <summary>デコード設定（あとから変更できます）</summary>
+  <p class="note">コードの並びは「年・月・日・時・分・ライン」の6文字を想定しています。年月日と時刻の間の空白は無視します。初期値は仮設定です。</p>
+  <label>変換テーブル（JSON）</label>
+  <textarea id="mapping"></textarea>
+  <div class="controls" style="margin-top:8px">
+    <button id="apply">設定を適用</button>
+    <button id="reset" class="secondary">初期設定に戻す</button>
+  </div>
+  <p class="note">初期値：月 A～L＝1～12、日 1～9＝1～9・A～V＝10～31、時 A～X＝0～23、分 A～F＝0～50（10分刻み）。年は数字1桁を基準年代に加算します。</p>
+</details>
+</div>
+
+<div class="panel">
+<strong>読み取りログ</strong>
+<div id="log">まだ読み取りはありません。</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const video=$('video'), overlay=$('overlay'), ctx=overlay.getContext('2d');
+  const defaults = {
+    month: {"A":1,"B":2,"C":3,"D":4,"E":5,"F":6,"G":7,"H":8,"I":9,"J":10,"K":11,"L":12},
+    day: {"1":1,"2":2,"3":3,"4":4,"5":5,"6":6,"7":7,"8":8,"9":9,"A":10,"B":11,"C":12,"D":13,"E":14,"F":15,"G":16,"H":17,"I":18,"J":19,"K":20,"L":21,"M":22,"N":23,"O":24,"P":25,"Q":26,"R":27,"S":28,"T":29,"U":30,"V":31},
+    hour: {"A":0,"B":1,"C":2,"D":3,"E":4,"F":5,"G":6,"H":7,"I":8,"J":9,"K":10,"L":11,"M":12,"N":13,"O":14,"P":15,"Q":16,"R":17,"S":18,"T":19,"U":20,"V":21,"W":22,"X":23},
+    minute: {"A":0,"B":10,"C":20,"D":30,"E":40,"F":50}
+  };
+  let mapping=structuredClone(defaults), stream=null, worker=null, busy=false, timer=null, lastBoxes=[];
+  $('mapping').value=JSON.stringify(mapping,null,2);
+  function status(s){$('status').textContent=s}
+  function log(s){$('log').textContent=new Date().toLocaleTimeString()+'  '+s+'\n'+$('log').textContent}
+  function resizeOverlay(){
+    if(!video.videoWidth)return;
+    overlay.width=video.videoWidth; overlay.height=video.videoHeight;
+    drawBoxes(lastBoxes);
+  }
+  function drawBoxes(boxes){
+    lastBoxes=boxes;
+    if(!overlay.width||!overlay.height)return;
+    ctx.clearRect(0,0,overlay.width,overlay.height);
+    boxes.forEach(b=>{
+      ctx.lineWidth=Math.max(2,overlay.width/500);
+      ctx.strokeStyle='#00e676';ctx.strokeRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0);
+      if(b.label){
+        ctx.font=`bold ${Math.max(18,overlay.width/32)}px sans-serif`;
+        const text=b.label, y=Math.max(24,b.y0-8);
+        const w=ctx.measureText(text).width+12;
+        ctx.fillStyle='rgba(0,0,0,.78)';ctx.fillRect(b.x0,y-Math.max(22,overlay.width/38),w,Math.max(26,overlay.width/34));
+        ctx.fillStyle='#fff';ctx.fillText(text,b.x0+6,y-5);
+      }
+    });
+  }
+  function decode(code){
+    const s=code.toUpperCase().replace(/[^0-9A-Z]/g,'');
+    if(s.length!==6)return {error:'6文字コードではありません'};
+    const [y,m,d,h,n,l]=s;
+    const month=mapping.month[m], day=mapping.day[d], hour=mapping.hour[h], minute=mapping.minute[n];
+    if(!/^\d$/.test(y))return {error:'年の文字が数字ではありません'};
+    if(month===undefined||day===undefined||hour===undefined||minute===undefined)return {error:'変換表にない文字があります'};
+    const year=Number($('decade').value)+Number(y);
+    if(day>new Date(year,month,0).getDate())return {error:'存在しない日付です'};
+    return {date:`${year}/${String(month).padStart(2,'0')}/${String(day).padStart(2,'0')}`,time:`${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}`,line:l};
+  }
+  function candidatesFromData(data){
+    const out=[];
+    for(const line of (data.lines||[])){
+      const words=line.words||[];
+      const text=(line.text||'').toUpperCase().replace(/[^0-9A-Z]/g,'');
+      if(text.length===6){
+        const b=line.bbox; out.push({code:text,bbox:b,confidence:line.confidence||0});
+      }
+      for(const word of words){
+        const t=(word.text||'').toUpperCase().replace(/[^0-9A-Z]/g,'');
+        if(t.length===6)out.push({code:t,bbox:word.bbox,confidence:word.confidence||0});
+      }
+      // OCRがコードを分割した場合、同じ行の単語を結合して試す
+      const joined=words.map(w=>(w.text||'').replace(/[^0-9A-Z]/gi,'')).join('');
+      if(joined.length===6 && words.length){
+        const a=words[0].bbox,z=words[words.length-1].bbox;
+        out.push({code:joined,bbox:{x0:a.x0,y0:Math.min(...words.map(w=>w.bbox.y0)),x1:z.x1,y1:Math.max(...words.map(w=>w.bbox.y1))},confidence:line.confidence||0});
+      }
+    }
+    const seen=new Set();
+    return out.filter(x=>{const k=x.code+JSON.stringify(x.bbox);if(seen.has(k))return false;seen.add(k);return true});
+  }
+  async function scan(){
+    if(!worker||busy||!video.videoWidth)return;
+    busy=true;
+    try{
+      const c=document.createElement('canvas');c.width=video.videoWidth;c.height=video.videoHeight;
+      c.getContext('2d').drawImage(video,0,0,c.width,c.height);
+      const {data}=await worker.recognize(c);
+      const found=candidatesFromData(data);
+      const boxes=[];
+      for(const item of found){
+        const d=decode(item.code);
+        const label=d.error?`${item.code} / ${d.error}`:`${d.date} ${d.time} L:${d.line}`;
+        boxes.push({...item.bbox,label});
+        $('raw').textContent=item.code;$('date').textContent=d.date||d.error;$('time').textContent=d.time||'---';$('line').textContent=d.line||'---';
+        log(`${item.code} → ${label} (${Math.round(item.confidence)}%)`);
+      }
+      if(boxes.length)drawBoxes(boxes);
+      else log('6文字コードを検出できませんでした');
+      status(`解析完了：${found.length}件 / 信頼度はOCRの目安です`);
+    }catch(e){status('OCRエラー：'+e.message);log('OCRエラー '+e.message)}
+    finally{busy=false}
+  }
+  function autoControl(){
+    if(timer){clearInterval(timer);timer=null}
+    if($('auto').checked && stream)timer=setInterval(scan,1000);
+  }
+  async function start(){
+    try{
+      if(!window.isSecureContext && location.hostname!=='localhost')throw new Error('カメラ利用にはHTTPSまたはlocalhostが必要です');
+      status('カメラを起動しています…');
+      const selected=$('camera').value;
+      stream=await navigator.mediaDevices.getUserMedia({video:selected?{deviceId:{exact:selected}}:{facingMode:{ideal:'environment'}},audio:false});
+      video.srcObject=stream;await video.play();resizeOverlay();
+      $('stop').disabled=false;$('scan').disabled=false;$('start').disabled=true;
+      if(!worker){
+        status('OCRエンジンを準備しています…');
+        worker=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text')status(`OCR処理中 ${Math.round(m.progress*100)}%`)}});
+        await worker.setParameters({tessedit_char_whitelist:'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',tessedit_pageseg_mode:Tesseract.PSM.SPARSE_TEXT});
+      }
+      const devices=await navigator.mediaDevices.enumerateDevices();
+      $('camera').innerHTML='<option value="">自動選択</option>';
+      devices.filter(d=>d.kind==='videoinput').forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||`カメラ${i+1}`;$('camera').appendChild(o)});
+      status('カメラ稼働中。1秒間隔で読み取ります。');autoControl();
+    }catch(e){status('開始できません：'+e.message);stop()}
+  }
+  function stop(){
+    if(timer){clearInterval(timer);timer=null}
+    if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+    video.srcObject=null;$('stop').disabled=true;$('scan').disabled=true;$('start').disabled=false;
+    ctx.clearRect(0,0,overlay.width,overlay.height);status('停止しました');
+  }
+  $('start').addEventListener('click',start);
+  $('stop').addEventListener('click',stop);
+  $('scan').addEventListener('click',scan);
+  $('auto').addEventListener('change',autoControl);
+  $('apply').addEventListener('click',()=>{
+    try{const v=JSON.parse($('mapping').value);for(const k of ['month','day','hour','minute'])if(!v[k]||typeof v[k]!=='object')throw new Error(k+' の設定がありません');mapping=v;status('変換テーブルを適用しました')}
+    catch(e){status('設定エラー：'+e.message)}
+  });
+  $('reset').addEventListener('click',()=>{$('mapping').value=JSON.stringify(defaults,null,2);mapping=structuredClone(defaults);status('初期設定に戻しました')});
+  video.addEventListener('loadedmetadata',resizeOverlay);
+  window.addEventListener('resize',resizeOverlay);
+  window.addEventListener('beforeunload',stop);
+})();
+</script>
+</body>
+</html>
