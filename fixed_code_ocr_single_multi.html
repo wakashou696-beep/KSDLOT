@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#20242b">
+  <title>印字コード読み取り</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #15181d; color: #f4f5f7; }
+    main { width: min(100%, 900px); margin: auto; padding: 14px; }
+    h1 { font-size: 1.25rem; margin: 4px 0 12px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    button, select { border: 1px solid #505966; border-radius: 9px; background: #2a3039; color: #fff; padding: 10px 13px; font: inherit; }
+    button:disabled { opacity: .45; }
+    button.primary { background: #1769aa; border-color: #287fbd; }
+    button.active { background: #176b48; border-color: #28a06b; }
+    .modebox { display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
+    .modebox span { color:#b8c0ca; font-size:.9rem; }
+    #stage { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 68vh; margin: 0 auto; overflow: hidden; background:#050607; border:1px solid #424a55; border-radius:12px; touch-action:none; }
+    #video, #overlay { position:absolute; inset:0; width:100%; height:100%; }
+    #video { object-fit: contain; }
+    #overlay { pointer-events:none; }
+    #roiHit { position:absolute; border:2px solid #32d583; background:rgba(50,213,131,.08); display:none; touch-action:none; cursor:move; pointer-events:auto; }
+    #roiHit .handle { position:absolute; width:23px; height:23px; right:-3px; bottom:-3px; border-radius:5px; background:#32d583; border:2px solid #fff; cursor:nwse-resize; touch-action:none; }
+    .hint { color:#b9c1cb; font-size:.88rem; margin:8px 2px; }
+    .status { min-height:1.5em; color:#aeb9c5; font-size:.9rem; margin:8px 2px; }
+    .results { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:9px; margin-top:10px; }
+    .result { background:#222831; border:1px solid #3a424d; border-radius:10px; padding:11px; overflow-wrap:anywhere; }
+    .result strong { font-size:1.2rem; letter-spacing:.08em; }
+    .result .decoded { color:#bcebd2; margin-top:4px; }
+    .result small { color:#9ea9b5; display:block; margin-top:5px; }
+    .settings { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+    .settings button { padding:7px 10px; font-size:.88rem; }
+    .note { color:#9ca7b3; font-size:.8rem; line-height:1.5; margin-top:12px; }
+    @media (max-width:520px) { main {padding:10px;} #stage {aspect-ratio: 3 / 4; max-height:62vh;} button,select {padding:9px 11px;} }
+  </style>
+</head>
+<body>
+<main>
+  <h1>印字コード読み取り</h1>
+  <div class="toolbar">
+    <button id="startBtn" class="primary">カメラ開始</button>
+    <button id="stopBtn" disabled>停止</button>
+    <div class="modebox">
+      <span>読み取り方式</span>
+      <select id="mode">
+        <option value="multi">マルチ（画面全体）</option>
+        <option value="single">シングル（枠内のみ）</option>
+      </select>
+    </div>
+    <button id="scanBtn" disabled>今すぐ読み取り</button>
+  </div>
+
+  <div id="stage">
+    <video id="video" autoplay muted playsinline></video>
+    <canvas id="overlay"></canvas>
+    <div id="roiHit" aria-label="読み取り枠を移動・拡大縮小">
+      <div class="handle"></div>
+    </div>
+  </div>
+  <div class="hint" id="hint">マルチ：画面全体から6文字コードを探します。</div>
+  <div class="status" id="status">カメラ開始を押してください。</div>
+  <div id="results" class="results"></div>
+  <div class="settings">
+    <button id="resetRoiBtn">読み取り枠を初期位置に戻す</button>
+    <button id="clearBtn">結果を消去</button>
+  </div>
+  <p class="note">
+    シングルでは緑の枠をドラッグして移動し、右下のつまみで大きさを変更できます。
+    枠の位置と大きさはこの端末のブラウザに保存されます。カメラ利用にはHTTPSまたはlocalhostが必要です。
+  </p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+(() => {
+  const video = document.getElementById('video');
+  const stage = document.getElementById('stage');
+  const overlay = document.getElementById('overlay');
+  const ctx = overlay.getContext('2d');
+  const roiHit = document.getElementById('roiHit');
+  const modeSelect = document.getElementById('mode');
+  const statusEl = document.getElementById('status');
+  const resultsEl = document.getElementById('results');
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const scanBtn = document.getElementById('scanBtn');
+  const hint = document.getElementById('hint');
+
+  let stream = null, worker = null, timer = null, busy = false;
+  let lastResults = [];
+  const defaultRoi = { x: .25, y: .38, w: .50, h: .20 };
+  let roi = loadRoi();
+  let pointerAction = null;
+
+  function loadRoi() {
+    try {
+      const v = JSON.parse(localStorage.getItem('fixedCodeOcrRoi'));
+      if (v && [v.x,v.y,v.w,v.h].every(Number.isFinite)) return clampRoi(v);
+    } catch (_) {}
+    return {...defaultRoi};
+  }
+  function clampRoi(v) {
+    const w = Math.max(.12, Math.min(.95, v.w));
+    const h = Math.max(.08, Math.min(.90, v.h));
+    return { w, h, x: Math.max(0, Math.min(1-w, v.x)), y: Math.max(0, Math.min(1-h, v.y)) };
+  }
+  function saveRoi() { localStorage.setItem('fixedCodeOcrRoi', JSON.stringify(roi)); }
+
+  function layout() {
+    const sw = stage.clientWidth, sh = stage.clientHeight;
+    const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+    const scale = Math.min(sw / vw, sh / vh);
+    const rw = vw * scale, rh = vh * scale;
+    return { sw, sh, vw, vh, scale, ox:(sw-rw)/2, oy:(sh-rh)/2, rw, rh };
+  }
+  function syncCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = stage.clientWidth, h = stage.clientHeight;
+    overlay.width = Math.round(w*dpr); overlay.height = Math.round(h*dpr);
+    overlay.style.width = w+'px'; overlay.style.height = h+'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    drawOverlay();
+  }
+  function roiScreenRect() {
+    const l = layout();
+    return { x:l.ox+roi.x*l.rw, y:l.oy+roi.y*l.rh, w:roi.w*l.rw, h:roi.h*l.rh };
+  }
+  function drawOverlay(boxes=[]) {
+    const w=stage.clientWidth, h=stage.clientHeight;
+    ctx.clearRect(0,0,w,h);
+    const l=layout();
+    boxes.forEach(b => {
+      const x=l.ox+b.x*l.scale, y=l.oy+b.y*l.scale, bw=b.w*l.scale, bh=b.h*l.scale;
+      ctx.strokeStyle='#ffd34e'; ctx.lineWidth=2; ctx.strokeRect(x,y,bw,bh);
+      ctx.fillStyle='rgba(0,0,0,.78)';
+      ctx.fillRect(x, Math.min(h-34,y+bh+2), Math.min(w-x,Math.max(150,bw+20)), 31);
+      ctx.fillStyle='#fff'; ctx.font='bold 13px system-ui';
+      ctx.fillText(b.code+'  '+b.dateText, x+5, Math.min(h-13,y+bh+22), Math.max(80,w-x-8));
+    });
+  }
+  function placeRoi() {
+    const r=roiScreenRect();
+    roiHit.style.left=r.x+'px'; roiHit.style.top=r.y+'px';
+    roiHit.style.width=r.w+'px'; roiHit.style.height=r.h+'px';
+    roiHit.style.display = modeSelect.value==='single' && video.srcObject ? 'block':'none';
+  }
+  function updateModeUi() {
+    const single=modeSelect.value==='single';
+    hint.textContent = single
+      ? 'シングル：緑の枠内だけを切り出してOCRします。枠を移動・拡大縮小できます。'
+      : 'マルチ：画面全体をOCRし、複数の6文字コードを探します。';
+    placeRoi();
+    drawOverlay();
+  }
+
+  function decode(raw) {
+    const code=String(raw||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if (code.length!==6) return null;
+    const yearDigit=code[0];
+    const month=code.charCodeAt(1)-64;
+    const dayChar=code[2];
+    const day=/^[1-9]$/.test(dayChar) ? Number(dayChar) : (/^[A-V]$/.test(dayChar) ? dayChar.charCodeAt(0)-55 : NaN);
+    const hour=code.charCodeAt(3)-65;
+    const minute=code.charCodeAt(4)-65;
+    if (!/^[0-9]$/.test(yearDigit) || month<1 || month>12 || !Number.isFinite(day) || day<1 || day>31 || hour<0 || hour>23 || minute<0 || minute>5) return null;
+    const year=2020+Number(yearDigit);
+    const dateText=`${year}/${String(month).padStart(2,'0')}/${String(day).padStart(2,'0')} ${String(hour).padStart(2,'0')}:${String(minute*10).padStart(2,'0')}`;
+    return { code, dateText, line:code[5] };
+  }
+  function normalizeCandidate(s) {
+    let code=String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if (code.length!==6) return null;
+    // 2文字目は月記号なので、OCRが I を 1 と誤認した場合だけ補正する
+    if (code[1]==='1') code=code[0]+'I'+code.slice(2);
+    const d=decode(code);
+    return d;
+  }
+  function extractCandidates(data, cropOffset={x:0,y:0}) {
+    const found=[];
+    const add=(text,bb)=>{
+      const d=normalizeCandidate(text);
+      if (!d || !bb) return;
+      if (found.some(x=>x.code===d.code && Math.abs(x.x-(bb.x0+cropOffset.x))<25 && Math.abs(x.y-(bb.y0+cropOffset.y))<25)) return;
+      found.push({ ...d, x:bb.x0+cropOffset.x, y:bb.y0+cropOffset.y,
+        w:Math.max(1,bb.x1-bb.x0), h:Math.max(1,bb.y1-bb.y0) });
+    };
+    for (const line of (data.lines||[])) {
+      add(line.text,line.bbox);
+      for (const word of (line.words||[])) add(word.text,word.bbox);
+    }
+    for (const word of (data.words||[])) add(word.text,word.bbox);
+    return found;
+  }
+  function showResults(items) {
+    lastResults=items;
+    resultsEl.replaceChildren();
+    if (!items.length) {
+      resultsEl.innerHTML='<div class="result">有効な6文字コードは見つかりませんでした。</div>';
+      return;
+    }
+    items.forEach((item,i)=>{
+      const card=document.createElement('div'); card.className='result';
+      const strong=document.createElement('strong'); strong.textContent=item.code;
+      const decoded=document.createElement('div'); decoded.className='decoded'; decoded.textContent=item.dateText;
+      const small=document.createElement('small'); small.textContent=`ライン記号：${item.line} ／ 認識 ${i+1}`;
+      card.append(strong,decoded,small); resultsEl.append(card);
+    });
+  }
+
+  async function ensureWorker() {
+    if (worker) return;
+    if (!window.Tesseract) throw new Error('Tesseract.jsを読み込めません。インターネット接続を確認してください。');
+    statusEl.textContent='OCRエンジンを準備しています…';
+    worker=await Tesseract.createWorker('eng',1);
+    await worker.setParameters({
+      tessedit_char_whitelist:'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+      preserve_interword_spaces:'1'
+    });
+  }
+  function cropCanvas() {
+    const l=layout();
+    const sx=Math.round(roi.x*l.vw), sy=Math.round(roi.y*l.vh);
+    const sw=Math.max(1,Math.round(roi.w*l.vw)), sh=Math.max(1,Math.round(roi.h*l.vh));
+    const c=document.createElement('canvas'); c.width=sw; c.height=sh;
+    c.getContext('2d').drawImage(video,sx,sy,sw,sh,0,0,sw,sh);
+    return { canvas:c, offset:{x:sx,y:sy} };
+  }
+  async function scan() {
+    if (busy || !video.srcObject || video.readyState<2) return;
+    busy=true;
+    try {
+      await ensureWorker();
+      let source, offset={x:0,y:0};
+      if (modeSelect.value==='single') {
+        const cropped=cropCanvas(); source=cropped.canvas; offset=cropped.offset;
+      } else {
+        source=video;
+      }
+      statusEl.textContent='読み取り中…';
+      const { data }=await worker.recognize(source);
+      const items=extractCandidates(data,offset);
+      showResults(items);
+      drawOverlay(items);
+      statusEl.textContent=`読み取り完了：${items.length}件`;
+    } catch(err) {
+      statusEl.textContent='エラー：'+(err && err.message ? err.message : err);
+    } finally {
+      busy=false;
+    }
+  }
+  async function startCamera() {
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('この環境ではカメラを利用できません。HTTPSで開いてください。');
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}},audio:false});
+      video.srcObject=stream;
+      await video.play();
+      syncCanvas(); placeRoi();
+      startBtn.disabled=true; stopBtn.disabled=false; scanBtn.disabled=false;
+      statusEl.textContent='カメラ起動中。1秒間隔で読み取ります。';
+      await ensureWorker();
+      if (timer) clearInterval(timer);
+      timer=setInterval(scan,1000);
+      scan();
+    } catch(err) {
+      statusEl.textContent='カメラを開始できません：'+(err.message||err);
+      stopCamera();
+    }
+  }
+  function stopCamera() {
+    if (timer) { clearInterval(timer); timer=null; }
+    if (stream) stream.getTracks().forEach(t=>t.stop());
+    stream=null; video.srcObject=null;
+    startBtn.disabled=false; stopBtn.disabled=true; scanBtn.disabled=true;
+    roiHit.style.display='none'; ctx.clearRect(0,0,stage.clientWidth,stage.clientHeight);
+    statusEl.textContent='カメラ停止中。';
+  }
+
+  startBtn.addEventListener('click',startCamera);
+  stopBtn.addEventListener('click',stopCamera);
+  scanBtn.addEventListener('click',scan);
+  modeSelect.addEventListener('change',updateModeUi);
+  document.getElementById('clearBtn').addEventListener('click',()=>{resultsEl.replaceChildren();lastResults=[];drawOverlay();});
+  document.getElementById('resetRoiBtn').addEventListener('click',()=>{roi={...defaultRoi};saveRoi();placeRoi();drawOverlay();});
+  window.addEventListener('resize',()=>{syncCanvas();placeRoi();});
+
+  roiHit.addEventListener('pointerdown',e=>{
+    if (modeSelect.value!=='single') return;
+    e.preventDefault(); roiHit.setPointerCapture(e.pointerId);
+    const r=roiScreenRect(), handle=e.target.classList.contains('handle');
+    pointerAction={handle,startX:e.clientX,startY:e.clientY,roi:{...roi},rect:r};
+  });
+  roiHit.addEventListener('pointermove',e=>{
+    if (!pointerAction) return;
+    const l=layout(), dx=(e.clientX-pointerAction.startX)/l.rw, dy=(e.clientY-pointerAction.startY)/l.rh;
+    const p=pointerAction;
+    if (p.handle) {
+      roi=clampRoi({...p.roi,w:p.roi.w+dx,h:p.roi.h+dy});
+    } else {
+      roi=clampRoi({...p.roi,x:p.roi.x+dx,y:p.roi.y+dy});
+    }
+    placeRoi();
+  });
+  const endPointer=()=>{ if(pointerAction){pointerAction=null;saveRoi();} };
+  roiHit.addEventListener('pointerup',endPointer);
+  roiHit.addEventListener('pointercancel',endPointer);
+
+  // 画面比率が変わった場合も、保存された枠は映像に対する相対位置で維持する
+  if ('ResizeObserver' in window) new ResizeObserver(()=>{syncCanvas();placeRoi();}).observe(stage);
+  updateModeUi();
+})();
+</script>
+</body>
+</html>
