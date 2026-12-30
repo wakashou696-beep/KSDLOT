@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#15181d">
-  <title>印字コード読み取り</title>
+  <title>印字コード読み取り（前処理エンジン搭載）</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -13,7 +13,7 @@
     .app-container {
       display: flex;
       flex-direction: column;
-      width: min(100%, 720px);
+      width: min(100%, 760px);
       height: 100%;
       margin: 0 auto;
       padding: 10px 12px env(safe-area-inset-bottom, 10px);
@@ -28,14 +28,14 @@
       flex-shrink: 0;
     }
     h1 { font-size: 1.05rem; white-space: nowrap; font-weight: 600; color: #e2e8f0; }
-    .toolbar { display: flex; align-items: center; gap: 6px; }
+    .toolbar { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
 
     .icon-btn, label.icon-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 42px;
-      height: 42px;
+      width: 40px;
+      height: 40px;
       border-radius: 10px;
       border: 1px solid #4a5568;
       background: #232931;
@@ -44,7 +44,7 @@
       flex-shrink: 0;
       transition: background 0.15s, opacity 0.15s;
     }
-    .icon-btn svg { width: 20px; height: 20px; fill: currentColor; }
+    .icon-btn svg { width: 19px; height: 19px; fill: currentColor; }
     .icon-btn:disabled, label.icon-btn.disabled { opacity: 0.35; cursor: not-allowed; }
     
     .btn-play { background: #1769aa; border-color: #287fbd; }
@@ -56,13 +56,13 @@
     .btn-sub { width: 34px; height: 34px; border-radius: 8px; font-size: 0.8rem; }
 
     select {
-      height: 42px;
-      padding: 0 8px;
+      height: 40px;
+      padding: 0 6px;
       border-radius: 10px;
       border: 1px solid #4a5568;
       background: #232931;
       color: #fff;
-      font-size: 0.88rem;
+      font-size: 0.82rem;
     }
 
     /* プレビュー画面 */
@@ -79,7 +79,6 @@
       user-select: none;
     }
 
-    /* 画像・動画を包むトランスフォームレイヤー */
     #viewContent {
       position: absolute;
       inset: 0;
@@ -97,9 +96,20 @@
       pointer-events: none;
     }
     #previewImg { display: none; }
-    #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
     
-    /* 読み取り枠（画面固定のROI） */
+    /* 前処理のリアルタイム枠内プレビュー用キャンバス */
+    #roiPreviewCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+      opacity: 0.88;
+    }
+
+    /* 読み取り枠 */
     #roiHit {
       position: absolute;
       border: 2px solid #32d583;
@@ -109,6 +119,7 @@
       cursor: move;
       pointer-events: auto;
       z-index: 10;
+      overflow: hidden;
     }
     #roiHit .handle {
       position: absolute;
@@ -121,9 +132,10 @@
       border: 2px solid #fff;
       cursor: nwse-resize;
       touch-action: none;
+      z-index: 12;
     }
 
-    /* 下部ステータス＆結果 */
+    /* 下部バー */
     .bottom-bar {
       flex-shrink: 0;
       display: flex;
@@ -182,12 +194,12 @@
         <svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
       </button>
 
-      <!-- カメラ再スキャン（更新アイコン） -->
+      <!-- 再スキャン -->
       <button id="resumeBtn" class="icon-btn btn-resume" style="display:none;" title="再スキャン" aria-label="再スキャン">
         <svg viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
       </button>
 
-      <!-- ファイル用手動スキャンボタン（虫眼鏡アイコン） -->
+      <!-- ファイル用スキャンボタン -->
       <button id="fileScanBtn" class="icon-btn btn-scan" style="display:none;" title="枠内をスキャン" aria-label="枠内をスキャン">
         <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
       </button>
@@ -197,6 +209,14 @@
         <svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
       </label>
       <input type="file" id="fileInput" accept="image/*">
+
+      <!-- 画像前処理フィルタ切替 -->
+      <select id="filterMode" title="画像前処理フィルタ">
+        <option value="adaptive">二値化</option>
+        <option value="bgremove">背景除去</option>
+        <option value="sharp">シャープ</option>
+        <option value="none">通常</option>
+      </select>
 
       <!-- 方式切替 -->
       <select id="mode" title="読み取り方式">
@@ -213,8 +233,9 @@
       <img id="previewImg" alt="画像プレビュー">
       <canvas id="overlay"></canvas>
     </div>
-    <!-- 画面固定のROI枠 -->
+    <!-- 画面固定のROI枠（内部に前処理プレビューキャンバスを搭載） -->
     <div id="roiHit" aria-label="枠を移動・拡縮">
+      <canvas id="roiPreviewCanvas"></canvas>
       <div class="handle"></div>
     </div>
   </div>
@@ -242,7 +263,10 @@
   const overlay = document.getElementById('overlay');
   const ctx = overlay.getContext('2d');
   const roiHit = document.getElementById('roiHit');
+  const roiPreviewCanvas = document.getElementById('roiPreviewCanvas');
+  const roiPreviewCtx = roiPreviewCanvas.getContext('2d');
   const modeSelect = document.getElementById('mode');
+  const filterSelect = document.getElementById('filterMode');
   const statusEl = document.getElementById('status');
   const resultsEl = document.getElementById('results');
   const startBtn = document.getElementById('startBtn');
@@ -254,16 +278,15 @@
   const resetZoomBtn = document.getElementById('resetZoomBtn');
 
   let stream = null, worker = null, timer = null, busy = false;
-  let currentSourceType = 'none'; // 'camera' | 'image' | 'none'
+  let currentSourceType = 'none';
   let loadedImageElement = null;
   let lastProcessedCanvas = null;
 
-  // ズーム・パン状態
+  // ズーム＆パン
   let zoom = 1, panX = 0, panY = 0;
   const activePointers = new Map();
   let initialPinchDist = 0, initialZoom = 1, panStart = { x: 0, y: 0, px: 0, py: 0 };
 
-  // 画面上の固定ROI (ステージに対する比率 0〜1)
   const defaultRoi = { x: .20, y: .35, w: .60, h: .25 };
   let roi = loadRoi();
   let roiPointerAction = null;
@@ -285,6 +308,7 @@
   function applyTransform() {
     viewContent.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
     resetZoomBtn.style.display = (zoom !== 1 || panX !== 0 || panY !== 0) ? 'inline-flex' : 'none';
+    updateRoiPreview();
   }
 
   function resetTransform() {
@@ -292,7 +316,6 @@
     applyTransform();
   }
 
-  // 元画像のレイアウト（拡大なし基準）
   function baseLayout() {
     const sw = stage.clientWidth, sh = stage.clientHeight;
     let vw = 1, vh = 1;
@@ -309,10 +332,8 @@
   function syncCanvas() {
     const dpr = window.devicePixelRatio || 1;
     const w = stage.clientWidth, h = stage.clientHeight;
-    overlay.width = Math.round(w * dpr);
-    overlay.height = Math.round(h * dpr);
-    overlay.style.width = w + 'px';
-    overlay.style.height = h + 'px';
+    overlay.width = Math.round(w * dpr); overlay.height = Math.round(h * dpr);
+    overlay.style.width = w + 'px'; overlay.style.height = h + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawOverlay();
   }
@@ -341,6 +362,147 @@
     roiHit.style.height = (roi.h * sh) + 'px';
     roiHit.style.display = (isSingle && isReady) ? 'block' : 'none';
     resetRoiBtn.style.display = isSingle ? 'inline-flex' : 'none';
+    updateRoiPreview();
+  }
+
+  // ==========================================
+  // 高度な画像前処理フィルタエンジン
+  // ==========================================
+  function applyImageFilter(sourceCanvas, filterType) {
+    if (filterType === 'none') return sourceCanvas;
+
+    const w = sourceCanvas.width, h = sourceCanvas.height;
+    const destCanvas = document.createElement('canvas');
+    destCanvas.width = w; destCanvas.height = h;
+    const dctx = destCanvas.getContext('2d');
+    dctx.drawImage(sourceCanvas, 0, 0);
+
+    const imgData = dctx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+
+    // 輝度マップ（グレースケール）生成
+    const gray = new Uint8Array(w * h);
+    for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+      gray[p] = (d[i] * 77 + d[i+1] * 150 + d[i+2] * 29) >> 8;
+    }
+
+    if (filterType === 'adaptive') {
+      // 適応的局所二値化 (Integral Image による高速近傍平均法)
+      const integral = new Int32Array((w + 1) * (h + 1));
+      for (let y = 0; y < h; y++) {
+        let sum = 0;
+        for (let x = 0; x < w; x++) {
+          sum += gray[y * w + x];
+          integral[(y + 1) * (w + 1) + (x + 1)] = integral[y * (w + 1) + (x + 1)] + sum;
+        }
+      }
+
+      const win = Math.max(7, Math.floor(Math.min(w, h) / 14));
+      const C = 8; // 閾値感度オフセット
+
+      for (let y = 0; y < h; y++) {
+        const y0 = Math.max(0, y - win), y1 = Math.min(h, y + win);
+        for (let x = 0; x < w; x++) {
+          const x0 = Math.max(0, x - win), x1 = Math.min(w, x + win);
+          const count = (x1 - x0) * (y1 - y0);
+          const sum = integral[y1 * (w + 1) + x1] - integral[y0 * (w + 1) + x1] - integral[y1 * (w + 1) + x0] + integral[y0 * (w + 1) + x0];
+          const threshold = (sum / count) - C;
+          const val = gray[y * w + x] < threshold ? 0 : 255;
+          const idx = (y * w + x) * 4;
+          d[idx] = d[idx+1] = d[idx+2] = val;
+        }
+      }
+
+    } else if (filterType === 'bgremove') {
+      // 背景ムラ除去（局所背景減算＋コントラスト伸張）
+      const win = Math.max(5, Math.floor(Math.min(w, h) / 20));
+      for (let y = 0; y < h; y++) {
+        const y0 = Math.max(0, y - win), y1 = Math.min(h - 1, y + win);
+        for (let x = 0; x < w; x++) {
+          const x0 = Math.max(0, x - win), x1 = Math.min(w - 1, x + win);
+          // 4隅と中心のサンプリングで背景輝度を推定
+          const bgMean = (gray[y0*w+x0] + gray[y0*w+x1] + gray[y1*w+x0] + gray[y1*w+x1]) >> 2;
+          let diff = (gray[y * w + x] - bgMean) * 2.2 + 128;
+          diff = Math.max(0, Math.min(255, diff));
+          const idx = (y * w + x) * 4;
+          d[idx] = d[idx+1] = d[idx+2] = diff;
+        }
+      }
+
+    } else if (filterType === 'sharp') {
+      // アンシャープマスキング（輪郭強調）
+      const temp = new Uint8Array(gray);
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const c = temp[y * w + x];
+          const laplacian = c * 5 - temp[(y-1)*w + x] - temp[(y+1)*w + x] - temp[y*w + (x-1)] - temp[y*w + (x+1)];
+          const val = Math.max(0, Math.min(255, laplacian));
+          const idx = (y * w + x) * 4;
+          d[idx] = d[idx+1] = d[idx+2] = val;
+        }
+      }
+    }
+
+    dctx.putImageData(imgData, 0, 0);
+    return destCanvas;
+  }
+
+  // 画面上のROI枠内座標から元画像の切り出し座標を計算
+  function getCropArea(sourceWidth, sourceHeight) {
+    const l = baseLayout();
+    const sw = stage.clientWidth, sh = stage.clientHeight;
+    const cx = sw / 2, cy = sh / 2;
+
+    const rx = roi.x * sw, ry = roi.y * sh;
+    const rw = roi.w * sw, rh = roi.h * sh;
+
+    const invX1 = (rx - cx - panX) / zoom + cx;
+    const invY1 = (ry - cy - panY) / zoom + cy;
+    const invX2 = (rx + rw - cx - panX) / zoom + cx;
+    const invY2 = (ry + rh - cy - panY) / zoom + cy;
+
+    const imgX = (invX1 - l.ox) / l.scale;
+    const imgY = (invY1 - l.oy) / l.scale;
+    const imgW = (invX2 - invX1) / l.scale;
+    const imgH = (invY2 - invY1) / l.scale;
+
+    const sx = Math.max(0, Math.min(sourceWidth - 1, Math.round(imgX)));
+    const sy = Math.max(0, Math.min(sourceHeight - 1, Math.round(imgY)));
+    const swCut = Math.max(1, Math.min(sourceWidth - sx, Math.round(imgW)));
+    const shCut = Math.max(1, Math.min(sourceHeight - sy, Math.round(imgH)));
+
+    return { sx, sy, swCut, shCut };
+  }
+
+  // 枠内前処理プレビューの更新（二値化等の効果を枠内にリアルタイム描画）
+  function updateRoiPreview() {
+    const isReady = (currentSourceType === 'camera' && video.srcObject && video.readyState >= 2) || (currentSourceType === 'image' && loadedImageElement);
+    if (!isReady || modeSelect.value !== 'single' || filterSelect.value === 'none') {
+      roiPreviewCanvas.style.display = 'none';
+      return;
+    }
+
+    const sw = Math.round(roi.w * stage.clientWidth);
+    const sh = Math.round(roi.h * stage.clientHeight);
+    if (sw <= 0 || sh <= 0) return;
+
+    roiPreviewCanvas.width = sw;
+    roiPreviewCanvas.height = sh;
+    roiPreviewCanvas.style.display = 'block';
+
+    const sourceDrawable = currentSourceType === 'camera' ? video : loadedImageElement;
+    const sourceW = currentSourceType === 'camera' ? video.videoWidth : loadedImageElement.naturalWidth;
+    const sourceH = currentSourceType === 'camera' ? video.videoHeight : loadedImageElement.naturalHeight;
+
+    const crop = getCropArea(sourceW, sourceH);
+
+    const temp = document.createElement('canvas');
+    temp.width = crop.swCut; temp.height = crop.shCut;
+    temp.getContext('2d').drawImage(sourceDrawable, crop.sx, crop.sy, crop.swCut, crop.shCut, 0, 0, crop.swCut, crop.shCut);
+
+    const filtered = applyImageFilter(temp, filterSelect.value);
+    roiPreviewCtx.clearRect(0, 0, sw, sh);
+    roiPreviewCtx.drawImage(filtered, 0, 0, sw, sh);
   }
 
   function decode(raw) {
@@ -454,7 +616,7 @@
     });
   }
 
-  // スキャン実行（1回）
+  // スキャン処理
   async function scan() {
     if (busy || currentSourceType === 'none') return;
     if (currentSourceType === 'camera' && (!video.srcObject || video.readyState < 2)) return;
@@ -470,6 +632,7 @@
         sourceWidth = loadedImageElement.naturalWidth; sourceHeight = loadedImageElement.naturalHeight; sourceDrawable = loadedImageElement;
       }
 
+      // オリジナル画像Canvas
       const fullCanvas = document.createElement('canvas');
       fullCanvas.width = sourceWidth; fullCanvas.height = sourceHeight;
       fullCanvas.getContext('2d').drawImage(sourceDrawable, 0, 0, sourceWidth, sourceHeight);
@@ -477,39 +640,17 @@
       let ocrSource, offset = {x:0, y:0};
 
       if (modeSelect.value === 'single') {
-        // 現在の拡大・移動（ズーム＆パン）を考慮して、ROI枠内の元画像座標を精密計算
-        const l = baseLayout();
-        const sw = stage.clientWidth, sh = stage.clientHeight;
-        const cx = sw / 2, cy = sh / 2;
-
-        // 枠のスクリーン座標
-        const rx = roi.x * sw, ry = roi.y * sh;
-        const rw = roi.w * sw, rh = roi.h * sh;
-
-        // トランスフォーム逆変換（ステージ中心基準）
-        const invX1 = (rx - cx - panX) / zoom + cx;
-        const invY1 = (ry - cy - panY) / zoom + cy;
-        const invX2 = (rx + rw - cx - panX) / zoom + cx;
-        const invY2 = (ry + rh - cy - panY) / zoom + cy;
-
-        // 元画像内での座標へ変換
-        const imgX = (invX1 - l.ox) / l.scale;
-        const imgY = (invY1 - l.oy) / l.scale;
-        const imgW = (invX2 - invX1) / l.scale;
-        const imgH = (invY2 - invY1) / l.scale;
-
-        const sx = Math.max(0, Math.min(sourceWidth - 1, Math.round(imgX)));
-        const sy = Math.max(0, Math.min(sourceHeight - 1, Math.round(imgY)));
-        const swCut = Math.max(1, Math.min(sourceWidth - sx, Math.round(imgW)));
-        const shCut = Math.max(1, Math.min(sourceHeight - sy, Math.round(imgH)));
-
+        const crop = getCropArea(sourceWidth, sourceHeight);
         const cropCanvas = document.createElement('canvas');
-        cropCanvas.width = swCut; cropCanvas.height = shCut;
-        cropCanvas.getContext('2d').drawImage(fullCanvas, sx, sy, swCut, shCut, 0, 0, swCut, shCut);
-        ocrSource = cropCanvas;
-        offset = {x: sx, y: sy};
+        cropCanvas.width = crop.swCut; cropCanvas.height = crop.shCut;
+        cropCanvas.getContext('2d').drawImage(fullCanvas, crop.sx, crop.sy, crop.swCut, crop.shCut, 0, 0, crop.swCut, crop.shCut);
+
+        // 前処理フィルタを適用
+        ocrSource = applyImageFilter(cropCanvas, filterSelect.value);
+        offset = {x: crop.sx, y: crop.sy};
       } else {
-        ocrSource = fullCanvas;
+        // 全体モードでも前処理フィルタを適用
+        ocrSource = applyImageFilter(fullCanvas, filterSelect.value);
       }
 
       statusEl.textContent = 'スキャン中…';
@@ -528,12 +669,13 @@
         statusEl.textContent = `認識成功（${items.length}件）⤓ で保存`;
       } else {
         drawOverlay([]);
-        statusEl.textContent = currentSourceType === 'camera' ? 'スキャン中…' : '枠内に有効なコードは見つかりませんでした。';
+        statusEl.textContent = currentSourceType === 'camera' ? 'スキャン中…' : '枠内にコードが見つかりません（フィルタ変更をお試しください）';
       }
     } catch(err) {
       statusEl.textContent = 'エラー：' + (err.message || err);
     } finally {
       busy = false;
+      updateRoiPreview();
     }
   }
 
@@ -554,7 +696,6 @@
     scan();
   }
 
-  // カメラ開始
   async function startCamera() {
     stopCurrentMode();
     try {
@@ -586,7 +727,6 @@
     }
   }
 
-  // 画像ファイル読み込み（自動OCRはせず静止待機）
   fileInput.addEventListener('change', e => {
     const file = e.target.files[0];
     if (!file) return;
@@ -606,11 +746,11 @@
         startBtn.disabled = false;
         stopBtn.disabled = false;
         resumeBtn.style.display = 'none';
-        fileScanBtn.style.display = 'inline-flex'; // 🔍ボタンを表示
+        fileScanBtn.style.display = 'inline-flex';
 
         resetTransform();
         syncCanvas(); placeRoi();
-        statusEl.textContent = '枠を合わせるか画像を拡大し、🔍 を押してください';
+        statusEl.textContent = '枠を合わせて 🔍 を押してください';
       };
       img.src = evt.target.result;
     };
@@ -635,6 +775,7 @@
     resumeBtn.style.display = 'none';
     fileScanBtn.style.display = 'none';
     roiHit.style.display = 'none';
+    roiPreviewCanvas.style.display = 'none';
     resetTransform();
     ctx.clearRect(0,0,stage.clientWidth,stage.clientHeight);
     lastProcessedCanvas = null;
@@ -642,9 +783,8 @@
     statusEl.textContent = '停止中。▶ または 📁 を選択';
   }
 
-  // ズーム＆パン操作（ステージ内）
+  // ズーム＆パン操作
   stage.addEventListener('pointerdown', e => {
-    // ROI枠自体の操作中はスキップ
     if (e.target.closest('#roiHit')) return;
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (activePointers.size === 1) {
@@ -661,14 +801,12 @@
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (activePointers.size === 1 && (zoom > 1 || currentSourceType === 'image')) {
-      // 1本指ドラッグでパン移動
       const dx = e.clientX - panStart.x;
       const dy = e.clientY - panStart.y;
       panX = panStart.px + dx;
       panY = panStart.py + dy;
       applyTransform();
     } else if (activePointers.size === 2) {
-      // 2本指ピンチで拡大縮小
       const [p1, p2] = Array.from(activePointers.values());
       const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
       if (initialPinchDist > 0) {
@@ -688,7 +826,6 @@
   stage.addEventListener('pointerup', endStagePointer);
   stage.addEventListener('pointercancel', endStagePointer);
 
-  // マウスホイールでのズーム
   stage.addEventListener('wheel', e => {
     if (currentSourceType === 'none') return;
     e.preventDefault();
@@ -697,11 +834,10 @@
     applyTransform();
   }, { passive: false });
 
-  // ROI枠移動・拡大縮小
+  // ROI操作
   roiHit.addEventListener('pointerdown', e => {
     if (modeSelect.value !== 'single') return;
-    e.preventDefault();
-    e.stopPropagation();
+    e.preventDefault(); e.stopPropagation();
     roiHit.setPointerCapture(e.pointerId);
     const sw = stage.clientWidth, sh = stage.clientHeight;
     const handle = e.target.classList.contains('handle');
@@ -730,6 +866,7 @@
   resumeBtn.addEventListener('click', resumeScanning);
   fileScanBtn.addEventListener('click', scan);
   modeSelect.addEventListener('change', () => { placeRoi(); drawOverlay(); });
+  filterSelect.addEventListener('change', updateRoiPreview);
   resetRoiBtn.addEventListener('click', () => { roi = {...defaultRoi}; saveRoi(); placeRoi(); drawOverlay(); });
   resetZoomBtn.addEventListener('click', resetTransform);
   window.addEventListener('resize', () => { syncCanvas(); placeRoi(); });
