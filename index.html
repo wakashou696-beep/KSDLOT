@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#15181d">
-  <title>印字コード読み取り（閾値調整＆白黒反転対応）</title>
+  <title>印字コード読み取り</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -20,7 +20,6 @@
       gap: 6px;
     }
 
-    /* ツールバー */
     .header {
       display: flex;
       flex-direction: column;
@@ -36,7 +35,6 @@
     h1 { font-size: 1rem; white-space: nowrap; font-weight: 600; color: #e2e8f0; }
     .btn-group { display: flex; align-items: center; gap: 5px; }
 
-    /* コントロール行（フィルタ・閾値・反転） */
     .filter-bar {
       display: flex;
       align-items: center;
@@ -128,7 +126,7 @@
     #previewImg { display: none; }
     #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
     
-    /* 枠内プレビュー用キャンバス（前処理後の画像を完全にそのまま表示） */
+    /* 枠内二値化プレビュー用キャンバス（毎フレーム描画） */
     #roiPreviewCanvas {
       position: absolute;
       inset: 0;
@@ -153,8 +151,8 @@
     }
     #roiHit .handle {
       position: absolute;
-      width: 22px;
-      height: 22px;
+      width: 24px;
+      height: 24px;
       right: -3px;
       bottom: -3px;
       border-radius: 4px;
@@ -198,12 +196,12 @@
       background: #1e2530;
       border: 1px solid #334155;
       border-radius: 9px;
-      padding: 5px 9px;
+      padding: 5px 10px;
       gap: 8px;
     }
     .result-info { display: flex; flex-direction: column; min-width: 0; }
-    .result-info strong { font-size: 1.05rem; letter-spacing: 0.05em; color: #ffd34e; }
-    .result-info span { font-size: 0.78rem; color: #a7f3d0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .result-info strong { font-size: 1.15rem; letter-spacing: 0.06em; color: #ffd34e; }
+    .result-info span { font-size: 0.82rem; color: #a7f3d0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     
     input[type="file"] { display: none; }
   </style>
@@ -214,27 +212,27 @@
     <div class="top-bar">
       <h1>印字OCR</h1>
       <div class="btn-group">
-        <!-- カメラ開始 -->
+        <!-- カメラ開始（再生） -->
         <button id="startBtn" class="icon-btn btn-play" title="カメラ開始" aria-label="カメラ開始">
           <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
         </button>
 
-        <!-- 停止 -->
+        <!-- 停止（一時停止） -->
         <button id="stopBtn" class="icon-btn btn-pause" disabled title="停止" aria-label="停止">
           <svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
         </button>
 
-        <!-- 再スキャン -->
+        <!-- 再スキャン（更新） -->
         <button id="resumeBtn" class="icon-btn btn-resume" style="display:none;" title="再スキャン" aria-label="再スキャン">
           <svg viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
         </button>
 
-        <!-- スキャンボタン（ファイル用または即時スキャン） -->
+        <!-- スキャンボタン（虫眼鏡） -->
         <button id="fileScanBtn" class="icon-btn btn-scan" style="display:none;" title="枠内をスキャン" aria-label="枠内をスキャン">
           <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
         </button>
 
-        <!-- 画像ファイル選択 -->
+        <!-- 画像フォルダ -->
         <label class="icon-btn btn-folder" for="fileInput" title="画像ファイルを開く" aria-label="画像ファイルを開く">
           <svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
         </label>
@@ -277,7 +275,7 @@
       <img id="previewImg" alt="画像プレビュー">
       <canvas id="overlay"></canvas>
     </div>
-    <!-- 画面固定ROI枠（中に前処理プレビューCanvas） -->
+    <!-- 画面固定ROI枠 -->
     <div id="roiHit" aria-label="枠を移動・拡縮">
       <canvas id="roiPreviewCanvas"></canvas>
       <div class="handle"></div>
@@ -324,10 +322,12 @@
   const resetRoiBtn = document.getElementById('resetRoiBtn');
   const resetZoomBtn = document.getElementById('resetZoomBtn');
 
-  let stream = null, worker = null, timer = null, busy = false;
+  let stream = null, worker = null, scanTimer = null, busy = false;
+  let animFrameId = null;
   let currentSourceType = 'none';
   let loadedImageElement = null;
   let lastProcessedCanvas = null;
+  let lastDetectedItems = [];
   let isInverted = false;
 
   // ズーム＆パン
@@ -356,7 +356,6 @@
   function applyTransform() {
     viewContent.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
     resetZoomBtn.style.display = (zoom !== 1 || panX !== 0 || panY !== 0) ? 'inline-flex' : 'none';
-    updateRoiPreview();
   }
 
   function resetTransform() {
@@ -383,20 +382,56 @@
     overlay.width = Math.round(w * dpr); overlay.height = Math.round(h * dpr);
     overlay.style.width = w + 'px'; overlay.style.height = h + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawOverlay();
+    drawOverlay(lastDetectedItems);
   }
 
+  // 画面上の認識枠＆文字オーバーレイ描画（大きめサイズで視認性向上）
   function drawOverlay(boxes=[]) {
     const w = stage.clientWidth, h = stage.clientHeight;
     ctx.clearRect(0, 0, w, h);
+    if (!boxes || !boxes.length) return;
+
     const l = baseLayout();
     boxes.forEach(b => {
-      const x = l.ox + b.x * l.scale, y = l.oy + b.y * l.scale, bw = b.w * l.scale, bh = b.h * l.scale;
-      ctx.strokeStyle = '#ffd34e'; ctx.lineWidth = 2; ctx.strokeRect(x, y, bw, bh);
-      ctx.fillStyle = 'rgba(0,0,0,.82)';
-      ctx.fillRect(x, Math.min(h-30, y+bh+2), Math.min(w-x, Math.max(140, bw+20)), 28);
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px system-ui';
-      ctx.fillText(b.code + '  ' + b.dateText, x+5, Math.min(h-11, y+bh+20), Math.max(80, w-x-8));
+      const x = l.ox + b.x * l.scale;
+      const y = l.oy + b.y * l.scale;
+      const bw = b.w * l.scale;
+      const bh = b.h * l.scale;
+
+      // 認識枠（黄色・太線）
+      ctx.strokeStyle = '#ffd34e';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x, y, bw, bh);
+
+      // 表示テキスト（6文字コード ＋ 変換日時）
+      const mainText = b.code;
+      const subText = b.dateText;
+
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      const m1 = ctx.measureText(mainText);
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      const m2 = ctx.measureText(subText);
+
+      const plateW = Math.max(m1.width, m2.width) + 20;
+      const plateH = 44;
+      const plateY = Math.min(h - plateH - 4, y + bh + 4);
+
+      // 背景プレート（見やすい黒半透明角丸風）
+      ctx.fillStyle = 'rgba(15, 20, 25, 0.88)';
+      ctx.fillRect(x, plateY, plateW, plateH);
+      ctx.strokeStyle = '#ffd34e';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, plateY, plateW, plateH);
+
+      // 認識コード（黄色太字・大）
+      ctx.fillStyle = '#ffd34e';
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.fillText(mainText, x + 8, plateY + 18);
+
+      // 変換後日時（ミントグリーン・明瞭）
+      ctx.fillStyle = '#a7f3d0';
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.fillText(subText, x + 8, plateY + 36);
     });
   }
 
@@ -410,11 +445,10 @@
     roiHit.style.height = (roi.h * sh) + 'px';
     roiHit.style.display = (isSingle && isReady) ? 'block' : 'none';
     resetRoiBtn.style.display = isSingle ? 'inline-flex' : 'none';
-    updateRoiPreview();
   }
 
   // ==========================================
-  // 前処理・二値化エンジン（閾値調整・反転連動）
+  // 前処理・二値化エンジン（高速版）
   // ==========================================
   function applyImageFilter(sourceCanvas, filterType, thresholdOffset, invert) {
     if (filterType === 'none' && !invert) return sourceCanvas;
@@ -435,7 +469,6 @@
     }
 
     if (filterType === 'adaptive') {
-      // 適応的局所二値化 (Integral Image)
       const integral = new Int32Array((w + 1) * (h + 1));
       for (let y = 0; y < h; y++) {
         let sum = 0;
@@ -463,7 +496,6 @@
       }
 
     } else if (filterType === 'otsu') {
-      // 大津の二値化（ヒストグラム判別分析法）
       const hist = new Int32Array(256);
       for (let i = 0; i < gray.length; i++) hist[gray[i]]++;
       const total = gray.length;
@@ -495,7 +527,6 @@
       }
 
     } else if (filterType === 'bgremove') {
-      // 背景ムラ除去
       const win = Math.max(6, Math.floor(Math.min(w, h) / 16));
       for (let y = 0; y < h; y++) {
         const y0 = Math.max(0, y - win), y1 = Math.min(h - 1, y + win);
@@ -511,7 +542,6 @@
       }
 
     } else if (filterType === 'sharp') {
-      // 輪郭シャープ化
       const temp = new Uint8Array(gray);
       for (let y = 1; y < h - 1; y++) {
         for (let x = 1; x < w - 1; x++) {
@@ -524,7 +554,6 @@
         }
       }
     } else {
-      // 通常時で反転のみ
       if (invert) {
         for (let i = 0; i < d.length; i += 4) {
           d[i] = 255 - d[i];
@@ -538,11 +567,11 @@
     return destCanvas;
   }
 
-  // Tesseractが認識しやすいよう、高解像度化＆白余白（マージン）を付加
+  // Tesseract用 高解像度・白余白最適化
   function prepareOcrCanvas(rawCroppedCanvas) {
-    const minHeight = 70; // 最低70pxの高さにスケールアップ
+    const minHeight = 72;
     const scale = Math.max(1, Math.min(4, minHeight / rawCroppedCanvas.height));
-    const pad = 24; // 周囲の白余白
+    const pad = 24;
 
     const w = Math.round(rawCroppedCanvas.width * scale);
     const h = Math.round(rawCroppedCanvas.height * scale);
@@ -552,12 +581,9 @@
     out.height = h + pad * 2;
     const octx = out.getContext('2d');
 
-    // Tesseractの標準である白背景で塗りつぶす
     octx.fillStyle = '#ffffff';
     octx.fillRect(0, 0, out.width, out.height);
-
-    // 拡大補間して描画
-    octx.imageSmoothingEnabled = false; // 二値文字の輪郭ボケを防ぐためニアレストネイバー
+    octx.imageSmoothingEnabled = false;
     octx.drawImage(rawCroppedCanvas, pad, pad, w, h);
 
     return { canvas: out, pad, scale };
@@ -589,35 +615,41 @@
     return { sx, sy, swCut, shCut };
   }
 
-  // 枠内に前処理画像をリアルタイム描画（スライダー連動）
-  function updateRoiPreview() {
-    const isReady = (currentSourceType === 'camera' && video.srcObject && video.readyState >= 2) || (currentSourceType === 'image' && loadedImageElement);
-    if (!isReady || modeSelect.value !== 'single') {
+  // 枠内前処理プレビューの超高速描画（requestAnimationFrameで常時駆動）
+  const roiTempCanvas = document.createElement('canvas');
+  function updateRoiPreviewLoop() {
+    const isReady = (currentSourceType === 'camera' && video.srcObject && video.readyState >= 2 && !video.paused) || (currentSourceType === 'image' && loadedImageElement);
+    
+    if (isReady && modeSelect.value === 'single') {
+      const sw = Math.round(roi.w * stage.clientWidth);
+      const sh = Math.round(roi.h * stage.clientHeight);
+
+      if (sw > 0 && sh > 0) {
+        if (roiPreviewCanvas.width !== sw || roiPreviewCanvas.height !== sh) {
+          roiPreviewCanvas.width = sw;
+          roiPreviewCanvas.height = sh;
+        }
+        roiPreviewCanvas.style.display = 'block';
+
+        const sourceDrawable = currentSourceType === 'camera' ? video : loadedImageElement;
+        const sourceW = currentSourceType === 'camera' ? video.videoWidth : loadedImageElement.naturalWidth;
+        const sourceH = currentSourceType === 'camera' ? video.videoHeight : loadedImageElement.naturalHeight;
+
+        const crop = getCropArea(sourceW, sourceH);
+
+        roiTempCanvas.width = crop.swCut;
+        roiTempCanvas.height = crop.shCut;
+        roiTempCanvas.getContext('2d').drawImage(sourceDrawable, crop.sx, crop.sy, crop.swCut, crop.shCut, 0, 0, crop.swCut, crop.shCut);
+
+        const filtered = applyImageFilter(roiTempCanvas, filterSelect.value, thresholdSlider.value, isInverted);
+        roiPreviewCtx.clearRect(0, 0, sw, sh);
+        roiPreviewCtx.drawImage(filtered, 0, 0, sw, sh);
+      }
+    } else {
       roiPreviewCanvas.style.display = 'none';
-      return;
     }
 
-    const sw = Math.round(roi.w * stage.clientWidth);
-    const sh = Math.round(roi.h * stage.clientHeight);
-    if (sw <= 0 || sh <= 0) return;
-
-    roiPreviewCanvas.width = sw;
-    roiPreviewCanvas.height = sh;
-    roiPreviewCanvas.style.display = 'block';
-
-    const sourceDrawable = currentSourceType === 'camera' ? video : loadedImageElement;
-    const sourceW = currentSourceType === 'camera' ? video.videoWidth : loadedImageElement.naturalWidth;
-    const sourceH = currentSourceType === 'camera' ? video.videoHeight : loadedImageElement.naturalHeight;
-
-    const crop = getCropArea(sourceW, sourceH);
-
-    const temp = document.createElement('canvas');
-    temp.width = crop.swCut; temp.height = crop.shCut;
-    temp.getContext('2d').drawImage(sourceDrawable, crop.sx, crop.sy, crop.swCut, crop.shCut, 0, 0, crop.swCut, crop.shCut);
-
-    const filtered = applyImageFilter(temp, filterSelect.value, thresholdSlider.value, isInverted);
-    roiPreviewCtx.clearRect(0, 0, sw, sh);
-    roiPreviewCtx.drawImage(filtered, 0, 0, sw, sh);
+    animFrameId = requestAnimationFrame(updateRoiPreviewLoop);
   }
 
   function decode(raw) {
@@ -647,7 +679,6 @@
     const add=(text,bb)=>{
       const d=normalizeCandidate(text);
       if (!d || !bb) return;
-      // スケール・パディング・クロップ位置を元画像座標系へ逆変換
       const origX = cropOffset.x + (bb.x0 - padOffset.x) / scaleRatio;
       const origY = cropOffset.y + (bb.y0 - padOffset.y) / scaleRatio;
       const origW = (bb.x1 - bb.x0) / scaleRatio;
@@ -713,31 +744,49 @@
     });
   }
 
+  // 保存用高解像度キャンバスへのオーバーレイ焼き込み（文字サイズ大きめ）
   function renderAnnotationsToCanvas(canvas, items) {
     const actx = canvas.getContext('2d');
-    const scale = Math.max(1, canvas.width / 1000);
+    const scale = Math.max(1, canvas.width / 900);
 
     items.forEach(b => {
+      // 枠線（黄色太線）
       actx.strokeStyle = '#ffd34e';
-      actx.lineWidth = Math.round(3 * scale);
+      actx.lineWidth = Math.round(4 * scale);
       actx.strokeRect(b.x, b.y, b.w, b.h);
 
-      const text = `${b.code}  ${b.dateText}`;
+      const mainText = b.code;
+      const subText = b.dateText;
+
+      actx.font = `bold ${Math.round(24 * scale)}px system-ui, sans-serif`;
+      const m1 = actx.measureText(mainText);
       actx.font = `bold ${Math.round(18 * scale)}px system-ui, sans-serif`;
-      const textMetrics = actx.measureText(text);
-      const bgW = textMetrics.width + (20 * scale);
-      const bgH = 34 * scale;
-      const bgY = Math.min(canvas.height - bgH - 5, b.y + b.h + (4 * scale));
+      const m2 = actx.measureText(subText);
 
-      actx.fillStyle = 'rgba(0,0,0,0.85)';
-      actx.fillRect(b.x, bgY, bgW, bgH);
+      const plateW = Math.max(m1.width, m2.width) + (24 * scale);
+      const plateH = 58 * scale;
+      const plateY = Math.min(canvas.height - plateH - 8, b.y + b.h + (6 * scale));
 
-      actx.fillStyle = '#ffffff';
-      actx.fillText(text, b.x + (10 * scale), bgY + (24 * scale));
+      // 背景プレート
+      actx.fillStyle = 'rgba(15, 20, 25, 0.90)';
+      actx.fillRect(b.x, plateY, plateW, plateH);
+      actx.strokeStyle = '#ffd34e';
+      actx.lineWidth = Math.round(1.5 * scale);
+      actx.strokeRect(b.x, plateY, plateW, plateH);
+
+      // コード文字列
+      actx.fillStyle = '#ffd34e';
+      actx.font = `bold ${Math.round(24 * scale)}px system-ui, sans-serif`;
+      actx.fillText(mainText, b.x + (12 * scale), plateY + (26 * scale));
+
+      // 変換後日時文字列
+      actx.fillStyle = '#a7f3d0';
+      actx.font = `bold ${Math.round(18 * scale)}px system-ui, sans-serif`;
+      actx.fillText(subText, b.x + (12 * scale), plateY + (50 * scale));
     });
   }
 
-  // スキャン処理
+  // スキャン処理（0.5秒間隔で並行動作）
   async function scan() {
     if (busy || currentSourceType === 'none') return;
     if (currentSourceType === 'camera' && (!video.srcObject || video.readyState < 2)) return;
@@ -765,10 +814,7 @@
         cropCanvas.width = crop.swCut; cropCanvas.height = crop.shCut;
         cropCanvas.getContext('2d').drawImage(fullCanvas, crop.sx, crop.sy, crop.swCut, crop.shCut, 0, 0, crop.swCut, crop.shCut);
 
-        // 前処理・二値化を適用
         const filtered = applyImageFilter(cropCanvas, filterSelect.value, thresholdSlider.value, isInverted);
-
-        // Tesseract向け最適化（拡大・白マージン付与）
         const prep = prepareOcrCanvas(filtered);
         ocrInputCanvas = prep.canvas;
         scaleRatio = prep.scale;
@@ -784,6 +830,7 @@
       const items = extractCandidates(data, cropOffset, scaleRatio, padOffset);
 
       if (items.length > 0) {
+        lastDetectedItems = items;
         if (currentSourceType === 'camera') {
           pauseScanning();
           resumeBtn.style.display = 'inline-flex';
@@ -791,34 +838,38 @@
         renderAnnotationsToCanvas(fullCanvas, items);
         lastProcessedCanvas = fullCanvas;
         showResults(items);
-        drawOverlay(items);
+        drawOverlay(items); // 画面上に枠・文字をオーバーレイ描画！
         statusEl.textContent = `認識成功（${items.length}件）⤓ で保存`;
       } else {
-        drawOverlay([]);
-        statusEl.textContent = currentSourceType === 'camera' ? 'スキャン中…' : '未検出（閾値スライダーや白黒反転をお試しください）';
+        if (currentSourceType === 'camera') {
+          drawOverlay([]);
+          statusEl.textContent = 'スキャン中（0.5秒間隔）…';
+        } else {
+          statusEl.textContent = '未検出（閾値スライダーや白黒反転をお試しください）';
+        }
       }
     } catch(err) {
       statusEl.textContent = 'エラー：' + (err.message || err);
     } finally {
       busy = false;
-      updateRoiPreview();
     }
   }
 
   function pauseScanning() {
-    if (timer) { clearInterval(timer); timer = null; }
+    if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
     if (video.srcObject && !video.paused) video.pause();
   }
 
   function resumeScanning() {
     resumeBtn.style.display = 'none';
     resultsEl.replaceChildren();
+    lastDetectedItems = [];
     lastProcessedCanvas = null;
     drawOverlay([]);
     if (video.srcObject && video.paused) video.play();
-    statusEl.textContent = '1秒間隔でスキャン中…';
-    if (timer) clearInterval(timer);
-    timer = setInterval(scan, 1000);
+    statusEl.textContent = 'スキャン中（0.5秒間隔）…';
+    if (scanTimer) clearInterval(scanTimer);
+    scanTimer = setInterval(scan, 500); // 0.5秒間隔
     scan();
   }
 
@@ -841,11 +892,11 @@
 
       resetTransform();
       syncCanvas(); placeRoi();
-      statusEl.textContent = '1秒間隔でスキャン中…';
+      statusEl.textContent = 'リアルタイム前処理 ＆ 0.5秒OCR稼働中…';
       await ensureWorker();
 
-      if (timer) clearInterval(timer);
-      timer = setInterval(scan, 1000);
+      if (scanTimer) clearInterval(scanTimer);
+      scanTimer = setInterval(scan, 500); // 0.5秒間隔で高速スキャン
       scan();
     } catch(err) {
       statusEl.textContent = '開始失敗：' + (err.message || err);
@@ -903,24 +954,21 @@
     roiHit.style.display = 'none';
     roiPreviewCanvas.style.display = 'none';
     resetTransform();
-    ctx.clearRect(0,0,stage.clientWidth,stage.clientHeight);
+    lastDetectedItems = [];
     lastProcessedCanvas = null;
+    ctx.clearRect(0,0,stage.clientWidth,stage.clientHeight);
     resultsEl.replaceChildren();
     statusEl.textContent = '停止中。▶ または 📁 を選択';
   }
 
-  // スライダー変更イベント
   thresholdSlider.addEventListener('input', e => {
     const val = Number(e.target.value);
     thresholdVal.textContent = val >= 0 ? `+${val}` : `${val}`;
-    updateRoiPreview();
   });
 
-  // 白黒反転ボタン
   invertBtn.addEventListener('click', () => {
     isInverted = !isInverted;
     invertBtn.classList.toggle('active', isInverted);
-    updateRoiPreview();
   });
 
   // ズーム＆パン操作
@@ -974,7 +1022,7 @@
     applyTransform();
   }, { passive: false });
 
-  // ROI操作
+  // ROI枠移動・拡大縮小
   roiHit.addEventListener('pointerdown', e => {
     if (modeSelect.value !== 'single') return;
     e.preventDefault(); e.stopPropagation();
@@ -1005,14 +1053,16 @@
   stopBtn.addEventListener('click', stopCurrentMode);
   resumeBtn.addEventListener('click', resumeScanning);
   fileScanBtn.addEventListener('click', scan);
-  modeSelect.addEventListener('change', () => { placeRoi(); drawOverlay(); });
-  filterSelect.addEventListener('change', updateRoiPreview);
-  resetRoiBtn.addEventListener('click', () => { roi = {...defaultRoi}; saveRoi(); placeRoi(); drawOverlay(); });
+  modeSelect.addEventListener('change', () => { placeRoi(); drawOverlay(lastDetectedItems); });
+  resetRoiBtn.addEventListener('click', () => { roi = {...defaultRoi}; saveRoi(); placeRoi(); drawOverlay(lastDetectedItems); });
   resetZoomBtn.addEventListener('click', resetTransform);
   window.addEventListener('resize', () => { syncCanvas(); placeRoi(); });
 
   if ('ResizeObserver' in window) new ResizeObserver(()=>{ syncCanvas(); placeRoi(); }).observe(stage);
   placeRoi();
+
+  // リアルタイム前処理プレビュー（60fpsループ開始）
+  updateRoiPreviewLoop();
 })();
 </script>
 </body>
