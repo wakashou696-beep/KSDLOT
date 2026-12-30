@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#15181d">
-  <title>印字コード読み取り（前処理エンジン搭載）</title>
+  <title>印字コード読み取り（閾値調整＆白黒反転対応）</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -13,30 +13,59 @@
     .app-container {
       display: flex;
       flex-direction: column;
-      width: min(100%, 760px);
+      width: min(100%, 780px);
       height: 100%;
       margin: 0 auto;
-      padding: 10px 12px env(safe-area-inset-bottom, 10px);
-      gap: 8px;
+      padding: 8px 10px env(safe-area-inset-bottom, 8px);
+      gap: 6px;
     }
 
+    /* ツールバー */
     .header {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .top-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      flex-shrink: 0;
+      gap: 6px;
     }
-    h1 { font-size: 1.05rem; white-space: nowrap; font-weight: 600; color: #e2e8f0; }
-    .toolbar { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+    h1 { font-size: 1rem; white-space: nowrap; font-weight: 600; color: #e2e8f0; }
+    .btn-group { display: flex; align-items: center; gap: 5px; }
+
+    /* コントロール行（フィルタ・閾値・反転） */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #1a202c;
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+    }
+    .slider-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+    }
+    .slider-box span { color: #94a3b8; font-size: 0.75rem; white-space: nowrap; }
+    input[type="range"] {
+      flex: 1;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
 
     .icon-btn, label.icon-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
       border: 1px solid #4a5568;
       background: #232931;
       color: #fff;
@@ -44,7 +73,7 @@
       flex-shrink: 0;
       transition: background 0.15s, opacity 0.15s;
     }
-    .icon-btn svg { width: 19px; height: 19px; fill: currentColor; }
+    .icon-btn svg { width: 18px; height: 18px; fill: currentColor; }
     .icon-btn:disabled, label.icon-btn.disabled { opacity: 0.35; cursor: not-allowed; }
     
     .btn-play { background: #1769aa; border-color: #287fbd; }
@@ -53,16 +82,17 @@
     .btn-scan { background: #0284c7; border-color: #38bdf8; }
     .btn-save { background: #15803d; border-color: #22c55e; }
     .btn-folder { background: #475569; border-color: #64748b; }
-    .btn-sub { width: 34px; height: 34px; border-radius: 8px; font-size: 0.8rem; }
+    .btn-invert.active { background: #d97706; border-color: #f59e0b; }
+    .btn-sub { width: 32px; height: 32px; border-radius: 7px; font-size: 0.78rem; }
 
     select {
-      height: 40px;
+      height: 32px;
       padding: 0 6px;
-      border-radius: 10px;
+      border-radius: 7px;
       border: 1px solid #4a5568;
       background: #232931;
       color: #fff;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
     }
 
     /* プレビュー画面 */
@@ -98,7 +128,7 @@
     #previewImg { display: none; }
     #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
     
-    /* 前処理のリアルタイム枠内プレビュー用キャンバス */
+    /* 枠内プレビュー用キャンバス（前処理後の画像を完全にそのまま表示） */
     #roiPreviewCanvas {
       position: absolute;
       inset: 0;
@@ -106,7 +136,7 @@
       height: 100%;
       object-fit: fill;
       pointer-events: none;
-      opacity: 0.88;
+      opacity: 0.92;
     }
 
     /* 読み取り枠 */
@@ -140,22 +170,22 @@
       flex-shrink: 0;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
     }
     .status-line {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       color: #94a3b8;
       padding: 0 2px;
       gap: 8px;
     }
     .status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
-    .sub-tools { display: flex; gap: 5px; }
+    .sub-tools { display: flex; gap: 4px; }
 
     .results-wrap {
-      min-height: 52px;
+      min-height: 48px;
       display: flex;
       gap: 6px;
       overflow-x: auto;
@@ -167,62 +197,76 @@
       justify-content: space-between;
       background: #1e2530;
       border: 1px solid #334155;
-      border-radius: 10px;
-      padding: 6px 10px;
+      border-radius: 9px;
+      padding: 5px 9px;
       gap: 8px;
     }
     .result-info { display: flex; flex-direction: column; min-width: 0; }
-    .result-info strong { font-size: 1.1rem; letter-spacing: 0.05em; color: #ffd34e; }
-    .result-info span { font-size: 0.8rem; color: #a7f3d0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .result-info strong { font-size: 1.05rem; letter-spacing: 0.05em; color: #ffd34e; }
+    .result-info span { font-size: 0.78rem; color: #a7f3d0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     
     input[type="file"] { display: none; }
   </style>
 </head>
 <body>
 <div class="app-container">
-  <!-- ツールバー -->
   <div class="header">
-    <h1>印字OCR</h1>
-    <div class="toolbar">
-      <!-- カメラ開始 -->
-      <button id="startBtn" class="icon-btn btn-play" title="カメラ開始" aria-label="カメラ開始">
-        <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-      </button>
+    <div class="top-bar">
+      <h1>印字OCR</h1>
+      <div class="btn-group">
+        <!-- カメラ開始 -->
+        <button id="startBtn" class="icon-btn btn-play" title="カメラ開始" aria-label="カメラ開始">
+          <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        </button>
 
-      <!-- 停止 -->
-      <button id="stopBtn" class="icon-btn btn-pause" disabled title="停止" aria-label="停止">
-        <svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
-      </button>
+        <!-- 停止 -->
+        <button id="stopBtn" class="icon-btn btn-pause" disabled title="停止" aria-label="停止">
+          <svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        </button>
 
-      <!-- 再スキャン -->
-      <button id="resumeBtn" class="icon-btn btn-resume" style="display:none;" title="再スキャン" aria-label="再スキャン">
-        <svg viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
-      </button>
+        <!-- 再スキャン -->
+        <button id="resumeBtn" class="icon-btn btn-resume" style="display:none;" title="再スキャン" aria-label="再スキャン">
+          <svg viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+        </button>
 
-      <!-- ファイル用スキャンボタン -->
-      <button id="fileScanBtn" class="icon-btn btn-scan" style="display:none;" title="枠内をスキャン" aria-label="枠内をスキャン">
-        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-      </button>
+        <!-- スキャンボタン（ファイル用または即時スキャン） -->
+        <button id="fileScanBtn" class="icon-btn btn-scan" style="display:none;" title="枠内をスキャン" aria-label="枠内をスキャン">
+          <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        </button>
 
-      <!-- フォルダ（画像選択） -->
-      <label class="icon-btn btn-folder" for="fileInput" title="画像ファイルを開く" aria-label="画像ファイルを開く">
-        <svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
-      </label>
-      <input type="file" id="fileInput" accept="image/*">
+        <!-- 画像ファイル選択 -->
+        <label class="icon-btn btn-folder" for="fileInput" title="画像ファイルを開く" aria-label="画像ファイルを開く">
+          <svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
+        </label>
+        <input type="file" id="fileInput" accept="image/*">
 
-      <!-- 画像前処理フィルタ切替 -->
-      <select id="filterMode" title="画像前処理フィルタ">
-        <option value="adaptive">二値化</option>
+        <!-- 方式切替 -->
+        <select id="mode" title="読み取り方式">
+          <option value="single">枠内</option>
+          <option value="multi">全体</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- 閾値スライダー＆前処理コントロールバー -->
+    <div class="filter-bar">
+      <select id="filterMode" title="前処理モード">
+        <option value="adaptive">適応二値化</option>
+        <option value="otsu">大津二値化</option>
         <option value="bgremove">背景除去</option>
         <option value="sharp">シャープ</option>
         <option value="none">通常</option>
       </select>
 
-      <!-- 方式切替 -->
-      <select id="mode" title="読み取り方式">
-        <option value="single">枠内</option>
-        <option value="multi">全体</option>
-      </select>
+      <!-- 白黒反転ボタン -->
+      <button id="invertBtn" class="icon-btn btn-sub" title="白黒反転（白文字印字用）" aria-label="白黒反転">🌓</button>
+
+      <!-- 閾値調整スライダー -->
+      <div class="slider-box" id="thresholdBox">
+        <span>閾値:</span>
+        <input type="range" id="thresholdSlider" min="-40" max="40" value="8" step="1">
+        <span id="thresholdVal">+8</span>
+      </div>
     </div>
   </div>
 
@@ -233,14 +277,14 @@
       <img id="previewImg" alt="画像プレビュー">
       <canvas id="overlay"></canvas>
     </div>
-    <!-- 画面固定のROI枠（内部に前処理プレビューキャンバスを搭載） -->
+    <!-- 画面固定ROI枠（中に前処理プレビューCanvas） -->
     <div id="roiHit" aria-label="枠を移動・拡縮">
       <canvas id="roiPreviewCanvas"></canvas>
       <div class="handle"></div>
     </div>
   </div>
 
-  <!-- 下部バー -->
+  <!-- 下部ステータスバー -->
   <div class="bottom-bar">
     <div class="status-line">
       <span class="status-text" id="status">準備完了。▶ または 📁 を選択</span>
@@ -267,6 +311,9 @@
   const roiPreviewCtx = roiPreviewCanvas.getContext('2d');
   const modeSelect = document.getElementById('mode');
   const filterSelect = document.getElementById('filterMode');
+  const invertBtn = document.getElementById('invertBtn');
+  const thresholdSlider = document.getElementById('thresholdSlider');
+  const thresholdVal = document.getElementById('thresholdVal');
   const statusEl = document.getElementById('status');
   const resultsEl = document.getElementById('results');
   const startBtn = document.getElementById('startBtn');
@@ -281,13 +328,14 @@
   let currentSourceType = 'none';
   let loadedImageElement = null;
   let lastProcessedCanvas = null;
+  let isInverted = false;
 
   // ズーム＆パン
   let zoom = 1, panX = 0, panY = 0;
   const activePointers = new Map();
   let initialPinchDist = 0, initialZoom = 1, panStart = { x: 0, y: 0, px: 0, py: 0 };
 
-  const defaultRoi = { x: .20, y: .35, w: .60, h: .25 };
+  const defaultRoi = { x: .15, y: .35, w: .70, h: .25 };
   let roi = loadRoi();
   let roiPointerAction = null;
 
@@ -366,10 +414,10 @@
   }
 
   // ==========================================
-  // 高度な画像前処理フィルタエンジン
+  // 前処理・二値化エンジン（閾値調整・反転連動）
   // ==========================================
-  function applyImageFilter(sourceCanvas, filterType) {
-    if (filterType === 'none') return sourceCanvas;
+  function applyImageFilter(sourceCanvas, filterType, thresholdOffset, invert) {
+    if (filterType === 'none' && !invert) return sourceCanvas;
 
     const w = sourceCanvas.width, h = sourceCanvas.height;
     const destCanvas = document.createElement('canvas');
@@ -380,14 +428,14 @@
     const imgData = dctx.getImageData(0, 0, w, h);
     const d = imgData.data;
 
-    // 輝度マップ（グレースケール）生成
+    // グレースケール化
     const gray = new Uint8Array(w * h);
     for (let i = 0, p = 0; i < d.length; i += 4, p++) {
       gray[p] = (d[i] * 77 + d[i+1] * 150 + d[i+2] * 29) >> 8;
     }
 
     if (filterType === 'adaptive') {
-      // 適応的局所二値化 (Integral Image による高速近傍平均法)
+      // 適応的局所二値化 (Integral Image)
       const integral = new Int32Array((w + 1) * (h + 1));
       for (let y = 0; y < h; y++) {
         let sum = 0;
@@ -397,8 +445,8 @@
         }
       }
 
-      const win = Math.max(7, Math.floor(Math.min(w, h) / 14));
-      const C = 8; // 閾値感度オフセット
+      const win = Math.max(8, Math.floor(Math.min(w, h) / 10));
+      const C = Number(thresholdOffset);
 
       for (let y = 0; y < h; y++) {
         const y0 = Math.max(0, y - win), y1 = Math.min(h, y + win);
@@ -407,38 +455,81 @@
           const count = (x1 - x0) * (y1 - y0);
           const sum = integral[y1 * (w + 1) + x1] - integral[y0 * (w + 1) + x1] - integral[y1 * (w + 1) + x0] + integral[y0 * (w + 1) + x0];
           const threshold = (sum / count) - C;
-          const val = gray[y * w + x] < threshold ? 0 : 255;
+          let val = gray[y * w + x] < threshold ? 0 : 255;
+          if (invert) val = 255 - val;
           const idx = (y * w + x) * 4;
           d[idx] = d[idx+1] = d[idx+2] = val;
         }
       }
 
+    } else if (filterType === 'otsu') {
+      // 大津の二値化（ヒストグラム判別分析法）
+      const hist = new Int32Array(256);
+      for (let i = 0; i < gray.length; i++) hist[gray[i]]++;
+      const total = gray.length;
+      let sum = 0;
+      for (let t = 0; t < 256; t++) sum += t * hist[t];
+
+      let sumB = 0, wB = 0, wF = 0, varMax = 0, otsuThresh = 128;
+      for (let t = 0; t < 256; t++) {
+        wB += hist[t];
+        if (wB === 0) continue;
+        wF = total - wB;
+        if (wF === 0) break;
+        sumB += t * hist[t];
+        const mB = sumB / wB;
+        const mF = (sum - sumB) / wF;
+        const varBetween = wB * wF * (mB - mF) * (mB - mF);
+        if (varBetween > varMax) {
+          varMax = varBetween;
+          otsuThresh = t;
+        }
+      }
+
+      const finalThresh = Math.max(0, Math.min(255, otsuThresh - Number(thresholdOffset)));
+      for (let i = 0; i < gray.length; i++) {
+        let val = gray[i] < finalThresh ? 0 : 255;
+        if (invert) val = 255 - val;
+        const idx = i * 4;
+        d[idx] = d[idx+1] = d[idx+2] = val;
+      }
+
     } else if (filterType === 'bgremove') {
-      // 背景ムラ除去（局所背景減算＋コントラスト伸張）
-      const win = Math.max(5, Math.floor(Math.min(w, h) / 20));
+      // 背景ムラ除去
+      const win = Math.max(6, Math.floor(Math.min(w, h) / 16));
       for (let y = 0; y < h; y++) {
         const y0 = Math.max(0, y - win), y1 = Math.min(h - 1, y + win);
         for (let x = 0; x < w; x++) {
           const x0 = Math.max(0, x - win), x1 = Math.min(w - 1, x + win);
-          // 4隅と中心のサンプリングで背景輝度を推定
           const bgMean = (gray[y0*w+x0] + gray[y0*w+x1] + gray[y1*w+x0] + gray[y1*w+x1]) >> 2;
-          let diff = (gray[y * w + x] - bgMean) * 2.2 + 128;
+          let diff = (gray[y * w + x] - bgMean) * 2.5 + 128 - Number(thresholdOffset);
           diff = Math.max(0, Math.min(255, diff));
+          if (invert) diff = 255 - diff;
           const idx = (y * w + x) * 4;
           d[idx] = d[idx+1] = d[idx+2] = diff;
         }
       }
 
     } else if (filterType === 'sharp') {
-      // アンシャープマスキング（輪郭強調）
+      // 輪郭シャープ化
       const temp = new Uint8Array(gray);
       for (let y = 1; y < h - 1; y++) {
         for (let x = 1; x < w - 1; x++) {
           const c = temp[y * w + x];
           const laplacian = c * 5 - temp[(y-1)*w + x] - temp[(y+1)*w + x] - temp[y*w + (x-1)] - temp[y*w + (x+1)];
-          const val = Math.max(0, Math.min(255, laplacian));
+          let val = Math.max(0, Math.min(255, laplacian));
+          if (invert) val = 255 - val;
           const idx = (y * w + x) * 4;
           d[idx] = d[idx+1] = d[idx+2] = val;
+        }
+      }
+    } else {
+      // 通常時で反転のみ
+      if (invert) {
+        for (let i = 0; i < d.length; i += 4) {
+          d[i] = 255 - d[i];
+          d[i+1] = 255 - d[i+1];
+          d[i+2] = 255 - d[i+2];
         }
       }
     }
@@ -447,7 +538,31 @@
     return destCanvas;
   }
 
-  // 画面上のROI枠内座標から元画像の切り出し座標を計算
+  // Tesseractが認識しやすいよう、高解像度化＆白余白（マージン）を付加
+  function prepareOcrCanvas(rawCroppedCanvas) {
+    const minHeight = 70; // 最低70pxの高さにスケールアップ
+    const scale = Math.max(1, Math.min(4, minHeight / rawCroppedCanvas.height));
+    const pad = 24; // 周囲の白余白
+
+    const w = Math.round(rawCroppedCanvas.width * scale);
+    const h = Math.round(rawCroppedCanvas.height * scale);
+
+    const out = document.createElement('canvas');
+    out.width = w + pad * 2;
+    out.height = h + pad * 2;
+    const octx = out.getContext('2d');
+
+    // Tesseractの標準である白背景で塗りつぶす
+    octx.fillStyle = '#ffffff';
+    octx.fillRect(0, 0, out.width, out.height);
+
+    // 拡大補間して描画
+    octx.imageSmoothingEnabled = false; // 二値文字の輪郭ボケを防ぐためニアレストネイバー
+    octx.drawImage(rawCroppedCanvas, pad, pad, w, h);
+
+    return { canvas: out, pad, scale };
+  }
+
   function getCropArea(sourceWidth, sourceHeight) {
     const l = baseLayout();
     const sw = stage.clientWidth, sh = stage.clientHeight;
@@ -474,10 +589,10 @@
     return { sx, sy, swCut, shCut };
   }
 
-  // 枠内前処理プレビューの更新（二値化等の効果を枠内にリアルタイム描画）
+  // 枠内に前処理画像をリアルタイム描画（スライダー連動）
   function updateRoiPreview() {
     const isReady = (currentSourceType === 'camera' && video.srcObject && video.readyState >= 2) || (currentSourceType === 'image' && loadedImageElement);
-    if (!isReady || modeSelect.value !== 'single' || filterSelect.value === 'none') {
+    if (!isReady || modeSelect.value !== 'single') {
       roiPreviewCanvas.style.display = 'none';
       return;
     }
@@ -500,7 +615,7 @@
     temp.width = crop.swCut; temp.height = crop.shCut;
     temp.getContext('2d').drawImage(sourceDrawable, crop.sx, crop.sy, crop.swCut, crop.shCut, 0, 0, crop.swCut, crop.shCut);
 
-    const filtered = applyImageFilter(temp, filterSelect.value);
+    const filtered = applyImageFilter(temp, filterSelect.value, thresholdSlider.value, isInverted);
     roiPreviewCtx.clearRect(0, 0, sw, sh);
     roiPreviewCtx.drawImage(filtered, 0, 0, sw, sh);
   }
@@ -527,13 +642,19 @@
     return decode(code);
   }
 
-  function extractCandidates(data, cropOffset={x:0,y:0}) {
+  function extractCandidates(data, cropOffset={x:0,y:0}, scaleRatio=1, padOffset={x:0,y:0}) {
     const found=[];
     const add=(text,bb)=>{
       const d=normalizeCandidate(text);
       if (!d || !bb) return;
-      if (found.some(x=>x.code===d.code && Math.abs(x.x-(bb.x0+cropOffset.x))<25 && Math.abs(x.y-(bb.y0+cropOffset.y))<25)) return;
-      found.push({ ...d, x:bb.x0+cropOffset.x, y:bb.y0+cropOffset.y, w:Math.max(1,bb.x1-bb.x0), h:Math.max(1,bb.y1-bb.y0) });
+      // スケール・パディング・クロップ位置を元画像座標系へ逆変換
+      const origX = cropOffset.x + (bb.x0 - padOffset.x) / scaleRatio;
+      const origY = cropOffset.y + (bb.y0 - padOffset.y) / scaleRatio;
+      const origW = (bb.x1 - bb.x0) / scaleRatio;
+      const origH = (bb.y1 - bb.y0) / scaleRatio;
+
+      if (found.some(x=>x.code===d.code && Math.abs(x.x-origX)<25 && Math.abs(x.y-origY)<25)) return;
+      found.push({ ...d, x:origX, y:origY, w:Math.max(1,origW), h:Math.max(1,origH) });
     };
     for (const line of (data.lines||[])) {
       add(line.text,line.bbox);
@@ -632,12 +753,11 @@
         sourceWidth = loadedImageElement.naturalWidth; sourceHeight = loadedImageElement.naturalHeight; sourceDrawable = loadedImageElement;
       }
 
-      // オリジナル画像Canvas
       const fullCanvas = document.createElement('canvas');
       fullCanvas.width = sourceWidth; fullCanvas.height = sourceHeight;
       fullCanvas.getContext('2d').drawImage(sourceDrawable, 0, 0, sourceWidth, sourceHeight);
 
-      let ocrSource, offset = {x:0, y:0};
+      let ocrInputCanvas, cropOffset = {x:0, y:0}, scaleRatio = 1, padOffset = {x:0, y:0};
 
       if (modeSelect.value === 'single') {
         const crop = getCropArea(sourceWidth, sourceHeight);
@@ -645,17 +765,23 @@
         cropCanvas.width = crop.swCut; cropCanvas.height = crop.shCut;
         cropCanvas.getContext('2d').drawImage(fullCanvas, crop.sx, crop.sy, crop.swCut, crop.shCut, 0, 0, crop.swCut, crop.shCut);
 
-        // 前処理フィルタを適用
-        ocrSource = applyImageFilter(cropCanvas, filterSelect.value);
-        offset = {x: crop.sx, y: crop.sy};
+        // 前処理・二値化を適用
+        const filtered = applyImageFilter(cropCanvas, filterSelect.value, thresholdSlider.value, isInverted);
+
+        // Tesseract向け最適化（拡大・白マージン付与）
+        const prep = prepareOcrCanvas(filtered);
+        ocrInputCanvas = prep.canvas;
+        scaleRatio = prep.scale;
+        padOffset = { x: prep.pad, y: prep.pad };
+        cropOffset = { x: crop.sx, y: crop.sy };
       } else {
-        // 全体モードでも前処理フィルタを適用
-        ocrSource = applyImageFilter(fullCanvas, filterSelect.value);
+        const filtered = applyImageFilter(fullCanvas, filterSelect.value, thresholdSlider.value, isInverted);
+        ocrInputCanvas = filtered;
       }
 
       statusEl.textContent = 'スキャン中…';
-      const { data } = await worker.recognize(ocrSource);
-      const items = extractCandidates(data, offset);
+      const { data } = await worker.recognize(ocrInputCanvas);
+      const items = extractCandidates(data, cropOffset, scaleRatio, padOffset);
 
       if (items.length > 0) {
         if (currentSourceType === 'camera') {
@@ -669,7 +795,7 @@
         statusEl.textContent = `認識成功（${items.length}件）⤓ で保存`;
       } else {
         drawOverlay([]);
-        statusEl.textContent = currentSourceType === 'camera' ? 'スキャン中…' : '枠内にコードが見つかりません（フィルタ変更をお試しください）';
+        statusEl.textContent = currentSourceType === 'camera' ? 'スキャン中…' : '未検出（閾値スライダーや白黒反転をお試しください）';
       }
     } catch(err) {
       statusEl.textContent = 'エラー：' + (err.message || err);
@@ -750,7 +876,7 @@
 
         resetTransform();
         syncCanvas(); placeRoi();
-        statusEl.textContent = '枠を合わせて 🔍 を押してください';
+        statusEl.textContent = '文字が黒くハッキリ浮き出るよう調整し、🔍 を押してください';
       };
       img.src = evt.target.result;
     };
@@ -782,6 +908,20 @@
     resultsEl.replaceChildren();
     statusEl.textContent = '停止中。▶ または 📁 を選択';
   }
+
+  // スライダー変更イベント
+  thresholdSlider.addEventListener('input', e => {
+    const val = Number(e.target.value);
+    thresholdVal.textContent = val >= 0 ? `+${val}` : `${val}`;
+    updateRoiPreview();
+  });
+
+  // 白黒反転ボタン
+  invertBtn.addEventListener('click', () => {
+    isInverted = !isInverted;
+    invertBtn.classList.toggle('active', isInverted);
+    updateRoiPreview();
+  });
 
   // ズーム＆パン操作
   stage.addEventListener('pointerdown', e => {
