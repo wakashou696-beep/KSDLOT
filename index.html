@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#15181d">
-  <title>印字コード読み取り</title>
+  <title>印字コード読み取り（縦画像・回転対応）</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -80,6 +80,7 @@
     .btn-scan { background: #0284c7; border-color: #38bdf8; }
     .btn-save { background: #15803d; border-color: #22c55e; }
     .btn-folder { background: #475569; border-color: #64748b; }
+    .btn-rotate { background: #4338ca; border-color: #6366f1; }
     .btn-invert.active { background: #d97706; border-color: #f59e0b; }
     .btn-sub { width: 32px; height: 32px; border-radius: 7px; font-size: 0.78rem; }
 
@@ -126,7 +127,6 @@
     #previewImg { display: none; }
     #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
     
-    /* 枠内二値化プレビュー用キャンバス（毎フレーム描画） */
     #roiPreviewCanvas {
       position: absolute;
       inset: 0;
@@ -137,7 +137,6 @@
       opacity: 0.92;
     }
 
-    /* 読み取り枠 */
     #roiHit {
       position: absolute;
       border: 2px solid #32d583;
@@ -212,27 +211,32 @@
     <div class="top-bar">
       <h1>印字OCR</h1>
       <div class="btn-group">
-        <!-- カメラ開始（再生） -->
+        <!-- カメラ開始 -->
         <button id="startBtn" class="icon-btn btn-play" title="カメラ開始" aria-label="カメラ開始">
           <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
         </button>
 
-        <!-- 停止（一時停止） -->
+        <!-- 停止 -->
         <button id="stopBtn" class="icon-btn btn-pause" disabled title="停止" aria-label="停止">
           <svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
         </button>
 
-        <!-- 再スキャン（更新） -->
+        <!-- 再スキャン -->
         <button id="resumeBtn" class="icon-btn btn-resume" style="display:none;" title="再スキャン" aria-label="再スキャン">
           <svg viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
         </button>
 
-        <!-- スキャンボタン（虫眼鏡） -->
+        <!-- スキャン（虫眼鏡） -->
         <button id="fileScanBtn" class="icon-btn btn-scan" style="display:none;" title="枠内をスキャン" aria-label="枠内をスキャン">
           <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
         </button>
 
-        <!-- 画像フォルダ -->
+        <!-- 画像90度回転ボタン（↻） -->
+        <button id="rotateBtn" class="icon-btn btn-rotate" style="display:none;" title="画像を90度回転" aria-label="画像を90度回転">
+          <svg viewBox="0 0 24 24"><path d="M7.11 8.53 5.7 7.11C4.8 8.27 4.24 9.61 4.07 11h2.02c.14-.87.49-1.72 1.02-2.47zM6.09 13H4.07c.17 1.39.72 2.73 1.62 3.89l1.41-1.42c-.52-.75-.87-1.59-1.01-2.47zm1.01 5.32c1.16.9 2.51 1.44 3.9 1.61V17.9c-.87-.15-1.71-.49-2.46-1.03L7.1 18.32zM13 4.07V1L8.45 5.55 13 10V6.09c3.31.22 6 2.97 6 6.32 0 1.25-.4 2.45-1.12 3.44l1.44 1.44C20.31 15.77 21 14.18 21 12.41c0-4.42-3.58-8-8-8.34z"/></svg>
+        </button>
+
+        <!-- 画像ファイル選択 -->
         <label class="icon-btn btn-folder" for="fileInput" title="画像ファイルを開く" aria-label="画像ファイルを開く">
           <svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
         </label>
@@ -318,6 +322,7 @@
   const stopBtn = document.getElementById('stopBtn');
   const resumeBtn = document.getElementById('resumeBtn');
   const fileScanBtn = document.getElementById('fileScanBtn');
+  const rotateBtn = document.getElementById('rotateBtn');
   const fileInput = document.getElementById('fileInput');
   const resetRoiBtn = document.getElementById('resetRoiBtn');
   const resetZoomBtn = document.getElementById('resetZoomBtn');
@@ -326,6 +331,8 @@
   let animFrameId = null;
   let currentSourceType = 'none';
   let loadedImageElement = null;
+  let rotatedImageCanvas = null; // 回転済みマスターCanvas
+  let currentRotationDeg = 0;   // 0, 90, 180, 270
   let lastProcessedCanvas = null;
   let lastDetectedItems = [];
   let isInverted = false;
@@ -363,14 +370,20 @@
     applyTransform();
   }
 
+  // ソースの有効な横幅・高さを取得
+  function getSourceDimensions() {
+    if (currentSourceType === 'camera') {
+      return { w: video.videoWidth || 1, h: video.videoHeight || 1 };
+    } else if (currentSourceType === 'image' && rotatedImageCanvas) {
+      return { w: rotatedImageCanvas.width, h: rotatedImageCanvas.height };
+    }
+    return { w: 1, h: 1 };
+  }
+
   function baseLayout() {
     const sw = stage.clientWidth, sh = stage.clientHeight;
-    let vw = 1, vh = 1;
-    if (currentSourceType === 'camera') {
-      vw = video.videoWidth || 1; vh = video.videoHeight || 1;
-    } else if (currentSourceType === 'image' && loadedImageElement) {
-      vw = loadedImageElement.naturalWidth || 1; vh = loadedImageElement.naturalHeight || 1;
-    }
+    const dims = getSourceDimensions();
+    const vw = dims.w, vh = dims.h;
     const scale = Math.min(sw / vw, sh / vh);
     const rw = vw * scale, rh = vh * scale;
     return { sw, sh, vw, vh, scale, ox:(sw-rw)/2, oy:(sh-rh)/2, rw, rh };
@@ -385,7 +398,6 @@
     drawOverlay(lastDetectedItems);
   }
 
-  // 画面上の認識枠＆文字オーバーレイ描画（大きめサイズで視認性向上）
   function drawOverlay(boxes=[]) {
     const w = stage.clientWidth, h = stage.clientHeight;
     ctx.clearRect(0, 0, w, h);
@@ -398,12 +410,10 @@
       const bw = b.w * l.scale;
       const bh = b.h * l.scale;
 
-      // 認識枠（黄色・太線）
       ctx.strokeStyle = '#ffd34e';
       ctx.lineWidth = 3;
       ctx.strokeRect(x, y, bw, bh);
 
-      // 表示テキスト（6文字コード ＋ 変換日時）
       const mainText = b.code;
       const subText = b.dateText;
 
@@ -416,19 +426,16 @@
       const plateH = 44;
       const plateY = Math.min(h - plateH - 4, y + bh + 4);
 
-      // 背景プレート（見やすい黒半透明角丸風）
       ctx.fillStyle = 'rgba(15, 20, 25, 0.88)';
       ctx.fillRect(x, plateY, plateW, plateH);
       ctx.strokeStyle = '#ffd34e';
       ctx.lineWidth = 1;
       ctx.strokeRect(x, plateY, plateW, plateH);
 
-      // 認識コード（黄色太字・大）
       ctx.fillStyle = '#ffd34e';
       ctx.font = 'bold 16px system-ui, sans-serif';
       ctx.fillText(mainText, x + 8, plateY + 18);
 
-      // 変換後日時（ミントグリーン・明瞭）
       ctx.fillStyle = '#a7f3d0';
       ctx.font = 'bold 13px system-ui, sans-serif';
       ctx.fillText(subText, x + 8, plateY + 36);
@@ -436,7 +443,7 @@
   }
 
   function placeRoi() {
-    const isReady = (currentSourceType === 'camera' && video.srcObject) || (currentSourceType === 'image' && loadedImageElement);
+    const isReady = (currentSourceType === 'camera' && video.srcObject) || (currentSourceType === 'image' && rotatedImageCanvas);
     const isSingle = modeSelect.value === 'single';
     const sw = stage.clientWidth, sh = stage.clientHeight;
     roiHit.style.left = (roi.x * sw) + 'px';
@@ -447,8 +454,55 @@
     resetRoiBtn.style.display = isSingle ? 'inline-flex' : 'none';
   }
 
+  // 画像回転生成（EXIFや縦向き対応）
+  function buildRotatedImageCanvas(imageElem, deg) {
+    const c = document.createElement('canvas');
+    const rad = (deg * Math.PI) / 180;
+    const is90 = deg === 90 || deg === 270;
+    const nw = is90 ? imageElem.naturalHeight : imageElem.naturalWidth;
+    const nh = is90 ? imageElem.naturalWidth : imageElem.naturalHeight;
+
+    c.width = nw;
+    c.height = nh;
+    const cctx = c.getContext('2d');
+    cctx.translate(nw / 2, nh / 2);
+    cctx.rotate(rad);
+    cctx.drawImage(imageElem, -imageElem.naturalWidth / 2, -imageElem.naturalHeight / 2);
+
+    return c;
+  }
+
+  function rotateImage() {
+    if (currentSourceType !== 'image' || !loadedImageElement) return;
+    currentRotationDeg = (currentRotationDeg + 90) % 360;
+    rotatedImageCanvas = buildRotatedImageCanvas(loadedImageElement, currentRotationDeg);
+    previewImg.src = rotatedImageCanvas.toDataURL('image/jpeg', 0.95);
+    resetTransform();
+    syncCanvas();
+    placeRoi();
+    statusEl.textContent = `画像を ${currentRotationDeg}° 回転しました。文字が水平になる向きで 🔍 を押してください`;
+  }
+
+  // Canvasを指定角度で回転するヘルパー（多方向オートOCR用）
+  function rotateCanvas(srcCanvas, deg) {
+    if (deg === 0) return srcCanvas;
+    const c = document.createElement('canvas');
+    const rad = (deg * Math.PI) / 180;
+    const is90 = deg === 90 || deg === 270;
+    const nw = is90 ? srcCanvas.height : srcCanvas.width;
+    const nh = is90 ? srcCanvas.width : srcCanvas.height;
+
+    c.width = nw;
+    c.height = nh;
+    const cctx = c.getContext('2d');
+    cctx.translate(nw / 2, nh / 2);
+    cctx.rotate(rad);
+    cctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
+    return c;
+  }
+
   // ==========================================
-  // 前処理・二値化エンジン（高速版）
+  // 前処理・二値化エンジン
   // ==========================================
   function applyImageFilter(sourceCanvas, filterType, thresholdOffset, invert) {
     if (filterType === 'none' && !invert) return sourceCanvas;
@@ -462,7 +516,6 @@
     const imgData = dctx.getImageData(0, 0, w, h);
     const d = imgData.data;
 
-    // グレースケール化
     const gray = new Uint8Array(w * h);
     for (let i = 0, p = 0; i < d.length; i += 4, p++) {
       gray[p] = (d[i] * 77 + d[i+1] * 150 + d[i+2] * 29) >> 8;
@@ -567,7 +620,6 @@
     return destCanvas;
   }
 
-  // Tesseract用 高解像度・白余白最適化
   function prepareOcrCanvas(rawCroppedCanvas) {
     const minHeight = 72;
     const scale = Math.max(1, Math.min(4, minHeight / rawCroppedCanvas.height));
@@ -615,10 +667,10 @@
     return { sx, sy, swCut, shCut };
   }
 
-  // 枠内前処理プレビューの超高速描画（requestAnimationFrameで常時駆動）
+  // 枠内前処理プレビュー（60fps駆動）
   const roiTempCanvas = document.createElement('canvas');
   function updateRoiPreviewLoop() {
-    const isReady = (currentSourceType === 'camera' && video.srcObject && video.readyState >= 2 && !video.paused) || (currentSourceType === 'image' && loadedImageElement);
+    const isReady = (currentSourceType === 'camera' && video.srcObject && video.readyState >= 2 && !video.paused) || (currentSourceType === 'image' && rotatedImageCanvas);
     
     if (isReady && modeSelect.value === 'single') {
       const sw = Math.round(roi.w * stage.clientWidth);
@@ -631,11 +683,10 @@
         }
         roiPreviewCanvas.style.display = 'block';
 
-        const sourceDrawable = currentSourceType === 'camera' ? video : loadedImageElement;
-        const sourceW = currentSourceType === 'camera' ? video.videoWidth : loadedImageElement.naturalWidth;
-        const sourceH = currentSourceType === 'camera' ? video.videoHeight : loadedImageElement.naturalHeight;
+        const sourceDrawable = currentSourceType === 'camera' ? video : rotatedImageCanvas;
+        const dims = getSourceDimensions();
 
-        const crop = getCropArea(sourceW, sourceH);
+        const crop = getCropArea(dims.w, dims.h);
 
         roiTempCanvas.width = crop.swCut;
         roiTempCanvas.height = crop.shCut;
@@ -744,13 +795,11 @@
     });
   }
 
-  // 保存用高解像度キャンバスへのオーバーレイ焼き込み（文字サイズ大きめ）
   function renderAnnotationsToCanvas(canvas, items) {
     const actx = canvas.getContext('2d');
     const scale = Math.max(1, canvas.width / 900);
 
     items.forEach(b => {
-      // 枠線（黄色太線）
       actx.strokeStyle = '#ffd34e';
       actx.lineWidth = Math.round(4 * scale);
       actx.strokeRect(b.x, b.y, b.w, b.h);
@@ -767,26 +816,23 @@
       const plateH = 58 * scale;
       const plateY = Math.min(canvas.height - plateH - 8, b.y + b.h + (6 * scale));
 
-      // 背景プレート
       actx.fillStyle = 'rgba(15, 20, 25, 0.90)';
       actx.fillRect(b.x, plateY, plateW, plateH);
       actx.strokeStyle = '#ffd34e';
       actx.lineWidth = Math.round(1.5 * scale);
       actx.strokeRect(b.x, plateY, plateW, plateH);
 
-      // コード文字列
       actx.fillStyle = '#ffd34e';
       actx.font = `bold ${Math.round(24 * scale)}px system-ui, sans-serif`;
       actx.fillText(mainText, b.x + (12 * scale), plateY + (26 * scale));
 
-      // 変換後日時文字列
       actx.fillStyle = '#a7f3d0';
       actx.font = `bold ${Math.round(18 * scale)}px system-ui, sans-serif`;
       actx.fillText(subText, b.x + (12 * scale), plateY + (50 * scale));
     });
   }
 
-  // スキャン処理（0.5秒間隔で並行動作）
+  // スキャン処理（縦横多方向自動検出対応）
   async function scan() {
     if (busy || currentSourceType === 'none') return;
     if (currentSourceType === 'camera' && (!video.srcObject || video.readyState < 2)) return;
@@ -794,13 +840,9 @@
 
     try {
       await ensureWorker();
-      let sourceWidth = 0, sourceHeight = 0, sourceDrawable = null;
-
-      if (currentSourceType === 'camera') {
-        sourceWidth = video.videoWidth; sourceHeight = video.videoHeight; sourceDrawable = video;
-      } else {
-        sourceWidth = loadedImageElement.naturalWidth; sourceHeight = loadedImageElement.naturalHeight; sourceDrawable = loadedImageElement;
-      }
+      const dims = getSourceDimensions();
+      const sourceWidth = dims.w, sourceHeight = dims.h;
+      const sourceDrawable = currentSourceType === 'camera' ? video : rotatedImageCanvas;
 
       const fullCanvas = document.createElement('canvas');
       fullCanvas.width = sourceWidth; fullCanvas.height = sourceHeight;
@@ -826,8 +868,22 @@
       }
 
       statusEl.textContent = 'スキャン中…';
-      const { data } = await worker.recognize(ocrInputCanvas);
-      const items = extractCandidates(data, cropOffset, scaleRatio, padOffset);
+      
+      // 1. 通常の向きで認識
+      let res = await worker.recognize(ocrInputCanvas);
+      let items = extractCandidates(res.data, cropOffset, scaleRatio, padOffset);
+
+      // 2. もし未検出で縦向きの疑いがある場合、自動で90° / 270°回転させてフォールバック照合
+      if (items.length === 0 && modeSelect.value === 'single') {
+        const rot90 = rotateCanvas(ocrInputCanvas, 90);
+        res = await worker.recognize(rot90);
+        items = extractCandidates(res.data, cropOffset, scaleRatio, padOffset);
+      }
+      if (items.length === 0 && modeSelect.value === 'single') {
+        const rot270 = rotateCanvas(ocrInputCanvas, 270);
+        res = await worker.recognize(rot270);
+        items = extractCandidates(res.data, cropOffset, scaleRatio, padOffset);
+      }
 
       if (items.length > 0) {
         lastDetectedItems = items;
@@ -838,14 +894,14 @@
         renderAnnotationsToCanvas(fullCanvas, items);
         lastProcessedCanvas = fullCanvas;
         showResults(items);
-        drawOverlay(items); // 画面上に枠・文字をオーバーレイ描画！
+        drawOverlay(items);
         statusEl.textContent = `認識成功（${items.length}件）⤓ で保存`;
       } else {
         if (currentSourceType === 'camera') {
           drawOverlay([]);
           statusEl.textContent = 'スキャン中（0.5秒間隔）…';
         } else {
-          statusEl.textContent = '未検出（閾値スライダーや白黒反転をお試しください）';
+          statusEl.textContent = '未検出（↻ ボタンで文字を横向きに回転してみてください）';
         }
       }
     } catch(err) {
@@ -869,7 +925,7 @@
     if (video.srcObject && video.paused) video.play();
     statusEl.textContent = 'スキャン中（0.5秒間隔）…';
     if (scanTimer) clearInterval(scanTimer);
-    scanTimer = setInterval(scan, 500); // 0.5秒間隔
+    scanTimer = setInterval(scan, 500);
     scan();
   }
 
@@ -889,6 +945,7 @@
       stopBtn.disabled = false;
       resumeBtn.style.display = 'none';
       fileScanBtn.style.display = 'none';
+      rotateBtn.style.display = 'none';
 
       resetTransform();
       syncCanvas(); placeRoi();
@@ -896,7 +953,7 @@
       await ensureWorker();
 
       if (scanTimer) clearInterval(scanTimer);
-      scanTimer = setInterval(scan, 500); // 0.5秒間隔で高速スキャン
+      scanTimer = setInterval(scan, 500);
       scan();
     } catch(err) {
       statusEl.textContent = '開始失敗：' + (err.message || err);
@@ -914,7 +971,9 @@
       const img = new Image();
       img.onload = () => {
         loadedImageElement = img;
-        previewImg.src = img.src;
+        currentRotationDeg = 0;
+        rotatedImageCanvas = buildRotatedImageCanvas(img, 0);
+        previewImg.src = rotatedImageCanvas.toDataURL('image/jpeg', 0.95);
         currentSourceType = 'image';
 
         video.style.display = 'none';
@@ -924,10 +983,11 @@
         stopBtn.disabled = false;
         resumeBtn.style.display = 'none';
         fileScanBtn.style.display = 'inline-flex';
+        rotateBtn.style.display = 'inline-flex'; // 回転ボタンを表示！
 
         resetTransform();
         syncCanvas(); placeRoi();
-        statusEl.textContent = '文字が黒くハッキリ浮き出るよう調整し、🔍 を押してください';
+        statusEl.textContent = '文字が横向きになるよう必要に応じて ↻ で回転し、🔍 を押してください';
       };
       img.src = evt.target.result;
     };
@@ -945,12 +1005,14 @@
     video.style.display = 'none';
     previewImg.style.display = 'none';
     loadedImageElement = null;
+    rotatedImageCanvas = null;
     currentSourceType = 'none';
 
     startBtn.disabled = false;
     stopBtn.disabled = true;
     resumeBtn.style.display = 'none';
     fileScanBtn.style.display = 'none';
+    rotateBtn.style.display = 'none';
     roiHit.style.display = 'none';
     roiPreviewCanvas.style.display = 'none';
     resetTransform();
@@ -1053,6 +1115,7 @@
   stopBtn.addEventListener('click', stopCurrentMode);
   resumeBtn.addEventListener('click', resumeScanning);
   fileScanBtn.addEventListener('click', scan);
+  rotateBtn.addEventListener('click', rotateImage);
   modeSelect.addEventListener('change', () => { placeRoi(); drawOverlay(lastDetectedItems); });
   resetRoiBtn.addEventListener('click', () => { roi = {...defaultRoi}; saveRoi(); placeRoi(); drawOverlay(lastDetectedItems); });
   resetZoomBtn.addEventListener('click', resetTransform);
@@ -1061,7 +1124,7 @@
   if ('ResizeObserver' in window) new ResizeObserver(()=>{ syncCanvas(); placeRoi(); }).observe(stage);
   placeRoi();
 
-  // リアルタイム前処理プレビュー（60fpsループ開始）
+  // 60fpsリアルタイムプレビュー駆動
   updateRoiPreviewLoop();
 })();
 </script>
