@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#20242b">
-  <title>印字コード読み取り（撮影＆画像選択モード）</title>
+  <title>印字コード読み取り（自動停止＆注釈付き保存）</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
     * { box-sizing: border-box; }
@@ -15,7 +15,7 @@
     button, select, label.btn { border: 1px solid #505966; border-radius: 9px; background: #2a3039; color: #fff; padding: 10px 13px; font: inherit; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
     button:disabled, label.btn.disabled { opacity: .45; cursor: not-allowed; }
     button.primary { background: #1769aa; border-color: #287fbd; }
-    button.capture { background: #d9480f; border-color: #f76707; font-weight: bold; }
+    button.resume { background: #d9480f; border-color: #f76707; font-weight: bold; }
     button.save { background: #176b48; border-color: #28a06b; }
     label.file-btn { background: #495057; border-color: #6c757d; }
     .modebox { display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
@@ -43,12 +43,12 @@
 </head>
 <body>
 <main>
-  <h1>印字コード読み取り（撮影＆画像選択）</h1>
+  <h1>印字コード読み取り</h1>
   <div class="toolbar">
     <button id="startBtn" class="primary">カメラ開始</button>
-    <button id="stopBtn" disabled>カメラ停止</button>
+    <button id="stopBtn" disabled>停止</button>
+    <button id="resumeBtn" class="resume" style="display:none;">再スキャン</button>
     
-    <!-- 既存画像ファイル選択 -->
     <label class="btn file-btn" for="fileInput">📁 画像を選択</label>
     <input type="file" id="fileInput" accept="image/*">
 
@@ -59,7 +59,6 @@
         <option value="single">シングル（枠内のみ）</option>
       </select>
     </div>
-    <button id="actionBtn" class="capture" disabled>写真を撮影して読み取り</button>
   </div>
 
   <div id="stage">
@@ -70,7 +69,7 @@
       <div class="handle"></div>
     </div>
   </div>
-  <div class="hint" id="hint">カメラを開始するか、「画像を選択」からファイルを選んでください。</div>
+  <div class="hint" id="hint">カメラを開始すると自動で1秒毎にスキャンします。コード認識で自動停止します。</div>
   <div class="status" id="status">準備完了。</div>
   <div id="results" class="results"></div>
   <div class="settings">
@@ -78,7 +77,7 @@
     <button id="clearBtn">結果を消去</button>
   </div>
   <p class="note">
-    カメラ撮影または既存ファイルから読み込んだ画像は一時的にメモリ上で処理され、有効なコードが読み取れた場合のみ端末に保存できます。
+    変換に成功した画像は、認識した枠と文字情報を直接写し込んで保存できます。
   </p>
 </main>
 
@@ -96,14 +95,14 @@
   const resultsEl = document.getElementById('results');
   const startBtn = document.getElementById('startBtn');
   const stopBtn = document.getElementById('stopBtn');
-  const actionBtn = document.getElementById('actionBtn');
+  const resumeBtn = document.getElementById('resumeBtn');
   const fileInput = document.getElementById('fileInput');
   const hint = document.getElementById('hint');
 
-  let stream = null, worker = null, busy = false;
+  let stream = null, worker = null, timer = null, busy = false;
   let currentSourceType = 'none'; // 'camera' | 'image' | 'none'
   let loadedImageElement = null;
-  let lastCapturedBlob = null; // メモリ上で保持する画像データ
+  let lastProcessedCanvas = null; // 枠と文字を焼き込んだ保存用Canvas
   const defaultRoi = { x: .25, y: .38, w: .50, h: .20 };
   let roi = loadRoi();
   let pointerAction = null;
@@ -151,10 +150,11 @@
     return { x:l.ox+roi.x*l.rw, y:l.oy+roi.y*l.rh, w:roi.w*l.rw, h:roi.h*l.rh };
   }
 
+  // 画面上のリアルタイム枠表示
   function drawOverlay(boxes=[]) {
-    const w=stage.clientWidth, h=stage.clientHeight;
+    const w = stage.clientWidth, h = stage.clientHeight;
     ctx.clearRect(0,0,w,h);
-    const l=layout();
+    const l = layout();
     boxes.forEach(b => {
       const x=l.ox+b.x*l.scale, y=l.oy+b.y*l.scale, bw=b.w*l.scale, bh=b.h*l.scale;
       ctx.strokeStyle='#ffd34e'; ctx.lineWidth=2; ctx.strokeRect(x,y,bw,bh);
@@ -223,10 +223,7 @@
 
   function showResults(items) {
     resultsEl.replaceChildren();
-    if (!items.length) {
-      resultsEl.innerHTML='<div class="result">有効な6文字コードは見つかりませんでした。</div>';
-      return;
-    }
+    if (!items.length) return;
 
     items.forEach((item,i)=>{
       const card=document.createElement('div'); card.className='result';
@@ -236,29 +233,32 @@
       
       const saveBtn=document.createElement('button');
       saveBtn.className='save';
-      saveBtn.textContent='この画像を端末に保存';
-      saveBtn.onclick = () => saveCapturedImage(item.code);
+      saveBtn.textContent='枠・文字入り画像を保存';
+      saveBtn.onclick = () => saveAnnotatedImage(item.code);
 
       card.append(strong, decoded, small, saveBtn);
       resultsEl.append(card);
     });
   }
 
-  function saveCapturedImage(code) {
-    if (!lastCapturedBlob) {
+  // 検出枠と文字を写し込んだ画像を保存
+  function saveAnnotatedImage(code) {
+    if (!lastProcessedCanvas) {
       alert('保存可能な画像データがありません。');
       return;
     }
-    const url = URL.createObjectURL(lastCapturedBlob);
-    const a = document.createElement('a');
-    const now = new Date();
-    const timestamp = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}${String(now.getSeconds()).padStart(2,'0')}`;
-    a.href = url;
-    a.download = `code_${code}_${timestamp}.jpg`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    lastProcessedCanvas.toBlob(blob => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const now = new Date();
+      const timestamp = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}${String(now.getSeconds()).padStart(2,'0')}`;
+      a.href = url;
+      a.download = `code_${code}_${timestamp}.jpg`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 'image/jpeg', 0.95);
   }
 
   async function ensureWorker() {
@@ -272,16 +272,43 @@
     });
   }
 
-  // 撮影または選択画像からのOCR実行
-  async function processOcr() {
+  // 元画像に検出結果の枠と文字を焼き込む
+  function renderAnnotationsToCanvas(canvas, items) {
+    const actx = canvas.getContext('2d');
+    const scale = Math.max(1, canvas.width / 1000); // 解像度に応じたフォント・枠線サイズ自動調整
+
+    items.forEach(b => {
+      // 枠線
+      actx.strokeStyle = '#ffd34e';
+      actx.lineWidth = Math.round(3 * scale);
+      actx.strokeRect(b.x, b.y, b.w, b.h);
+
+      // 背景帯
+      const text = `${b.code}  ${b.dateText}`;
+      actx.font = `bold ${Math.round(18 * scale)}px system-ui, sans-serif`;
+      const textMetrics = actx.measureText(text);
+      const bgW = textMetrics.width + (20 * scale);
+      const bgH = 34 * scale;
+      const bgY = Math.min(canvas.height - bgH - 5, b.y + b.h + (4 * scale));
+
+      actx.fillStyle = 'rgba(0,0,0,0.85)';
+      actx.fillRect(b.x, bgY, bgW, bgH);
+
+      // 文字
+      actx.fillStyle = '#ffffff';
+      actx.fillText(text, b.x + (10 * scale), bgY + (24 * scale));
+    });
+  }
+
+  // スキャン・解析処理
+  async function scan() {
     if (busy || currentSourceType === 'none') return;
+    if (currentSourceType === 'camera' && (!video.srcObject || video.readyState < 2)) return;
+
     busy = true;
-    actionBtn.disabled = true;
 
     try {
       await ensureWorker();
-      statusEl.textContent='画像を処理中…';
-
       let sourceWidth = 0, sourceHeight = 0, sourceDrawable = null;
 
       if (currentSourceType === 'camera') {
@@ -294,18 +321,15 @@
         sourceDrawable = loadedImageElement;
       }
 
-      // 全体画像をメモリ上のCanvasに描画
+      // フルサイズの画像Canvasを生成
       const fullCanvas = document.createElement('canvas');
       fullCanvas.width = sourceWidth;
       fullCanvas.height = sourceHeight;
       const fullCtx = fullCanvas.getContext('2d');
       fullCtx.drawImage(sourceDrawable, 0, 0, sourceWidth, sourceHeight);
 
-      // Blobとして保持（保存用）
-      lastCapturedBlob = await new Promise(resolve => fullCanvas.toBlob(resolve, 'image/jpeg', 0.95));
-
-      // OCR領域の切り出し判定
-      let ocrSource, offset={x:0, y:0};
+      // OCR用ソースの準備
+      let ocrSource, offset = {x: 0, y: 0};
       if (modeSelect.value === 'single') {
         const sx = Math.round(roi.x * sourceWidth), sy = Math.round(roi.y * sourceHeight);
         const sw = Math.max(1, Math.round(roi.w * sourceWidth)), sh = Math.max(1, Math.round(roi.h * sourceHeight));
@@ -319,56 +343,86 @@
         ocrSource = fullCanvas;
       }
 
-      statusEl.textContent='コードを解析中…';
+      statusEl.textContent = 'スキャン中…';
       const { data } = await worker.recognize(ocrSource);
       const items = extractCandidates(data, offset);
 
-      showResults(items);
-      drawOverlay(items);
-
       if (items.length > 0) {
-        statusEl.textContent = `認識完了：${items.length}件。「この画像を端末に保存」で保存できます。`;
+        // 読み取り・変換成功！
+        pauseScanning(); // スキャンを自動停止
+
+        // 枠とテキストを焼き込んだ保存用キャンバスを作成・保持
+        renderAnnotationsToCanvas(fullCanvas, items);
+        lastProcessedCanvas = fullCanvas;
+
+        showResults(items);
+        drawOverlay(items);
+        statusEl.textContent = `読み取り成功！スキャンを停止しました。（${items.length}件認識）`;
+        resumeBtn.style.display = 'inline-flex';
       } else {
-        statusEl.textContent = '有効なコードを認識できませんでした。枠の位置や角度を確認してください。';
-        lastCapturedBlob = null;
+        drawOverlay([]);
+        statusEl.textContent = currentSourceType === 'camera' 
+          ? 'コードを探しています…' 
+          : '有効なコードは見つかりませんでした。';
       }
 
     } catch(err) {
-      statusEl.textContent='エラー：' + (err && err.message ? err.message : err);
+      statusEl.textContent = 'エラー：' + (err && err.message ? err.message : err);
     } finally {
       busy = false;
-      actionBtn.disabled = false;
     }
   }
 
-  // カメラ起動
+  function pauseScanning() {
+    if (timer) { clearInterval(timer); timer = null; }
+    if (video.srcObject && !video.paused) {
+      video.pause(); // 画面をその瞬間のフレームで一時停止
+    }
+  }
+
+  function resumeScanning() {
+    resumeBtn.style.display = 'none';
+    resultsEl.replaceChildren();
+    lastProcessedCanvas = null;
+    drawOverlay([]);
+    if (video.srcObject && video.paused) {
+      video.play();
+    }
+    statusEl.textContent = '1秒間隔でスキャン中…';
+    if (timer) clearInterval(timer);
+    timer = setInterval(scan, 1000);
+    scan();
+  }
+
   async function startCamera() {
     stopCurrentMode();
     try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('カメラを利用できません。HTTPSでアクセスしてください。');
-      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
-      video.srcObject=stream;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('カメラを利用できません。HTTPS環境で開いてください。');
+      stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+      video.srcObject = stream;
       await video.play();
 
       currentSourceType = 'camera';
       video.style.display = 'block';
       previewImg.style.display = 'none';
 
-      startBtn.disabled=true;
-      stopBtn.disabled=false;
-      actionBtn.disabled=false;
-      actionBtn.textContent = '写真を撮影して読み取り';
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      resumeBtn.style.display = 'none';
 
       syncCanvas(); placeRoi();
-      statusEl.textContent='カメラ起動中。ピントを合わせて「写真を撮影して読み取り」を押してください。';
+      statusEl.textContent = 'カメラ起動中。1秒毎にスキャンします…';
       await ensureWorker();
+
+      if (timer) clearInterval(timer);
+      timer = setInterval(scan, 1000);
+      scan();
     } catch(err) {
-      statusEl.textContent='カメラを開始できません：'+(err.message||err);
+      statusEl.textContent = 'カメラを開始できません：' + (err.message || err);
       stopCurrentMode();
     }
   }
 
-  // 画像ファイル読み込み
   fileInput.addEventListener('change', e => {
     const file = e.target.files[0];
     if (!file) return;
@@ -388,22 +442,22 @@
 
         startBtn.disabled = false;
         stopBtn.disabled = false;
-        actionBtn.disabled = false;
-        actionBtn.textContent = '選択した画像を読み取り';
+        resumeBtn.style.display = 'none';
 
         syncCanvas(); placeRoi();
-        statusEl.textContent = '画像を読み込みました。「選択した画像を読み取り」を押してください。';
+        statusEl.textContent = '画像を解析しています…';
+        scan(); // 読み込み後即時OCR実行
       };
       img.src = evt.target.result;
     };
     reader.readAsDataURL(file);
-    fileInput.value = ''; // 同じファイルの再選択を許可
+    fileInput.value = '';
   });
 
-  // モード停止・クリア処理
   function stopCurrentMode() {
+    pauseScanning();
     if (stream) {
-      stream.getTracks().forEach(t=>t.stop());
+      stream.getTracks().forEach(t => t.stop());
       stream = null;
     }
     video.srcObject = null;
@@ -414,22 +468,21 @@
 
     startBtn.disabled = false;
     stopBtn.disabled = true;
-    actionBtn.disabled = true;
-    actionBtn.textContent = '読み取り';
+    resumeBtn.style.display = 'none';
     roiHit.style.display = 'none';
     ctx.clearRect(0,0,stage.clientWidth,stage.clientHeight);
-    lastCapturedBlob = null;
+    lastProcessedCanvas = null;
     statusEl.textContent = '停止中。カメラ開始または画像を選択してください。';
   }
 
   startBtn.addEventListener('click', startCamera);
   stopBtn.addEventListener('click', stopCurrentMode);
-  actionBtn.addEventListener('click', processOcr);
+  resumeBtn.addEventListener('click', resumeScanning);
   modeSelect.addEventListener('change', updateModeUi);
 
   document.getElementById('clearBtn').addEventListener('click',()=>{
     resultsEl.replaceChildren();
-    lastCapturedBlob = null;
+    lastProcessedCanvas = null;
     drawOverlay();
   });
   document.getElementById('resetRoiBtn').addEventListener('click',()=>{
@@ -438,7 +491,6 @@
   });
   window.addEventListener('resize',()=>{syncCanvas();placeRoi();});
 
-  // ROI操作イベント
   roiHit.addEventListener('pointerdown',e=>{
     if (modeSelect.value!=='single') return;
     e.preventDefault(); roiHit.setPointerCapture(e.pointerId);
