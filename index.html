@@ -233,9 +233,9 @@
 
   // --- 状態変数 ---
   let baseDecade = 2020;
-  let ocrWorker = null, stream = null, scanTimer = null, isBusy = false;
+  let ocrWorker = null, stream = null, videoEl = null, scanTimer = null, isBusy = false;
   let view = { scale: 1.0, rot: 0, tx: 0, ty: 0 };
-  let imageSource = null; // HTMLVideoElement or HTMLImageElement
+  let imageSource = null; // HTMLCanvasElement or HTMLImageElement
   let autoThreshold = true;
   let manualThreshold = 128;
   let activeRoiIndex = 0;
@@ -415,13 +415,14 @@
     }
   }
 
-  // --- C. ビューア描画 & レンダリングループ（修正：isBusyに関わらず継続） ---
+  // --- C. ビューア描画 & レンダリングループ ---
   function getSourceDimensions() {
-    if (!imageSource) return { w: 1, h: 1 };
-    if (imageSource instanceof HTMLVideoElement) {
-      return { w: imageSource.videoWidth || 1, h: imageSource.videoHeight || 1 };
+    const src = stream ? videoEl : imageSource;
+    if (!src) return { w: 1, h: 1 };
+    if (src instanceof HTMLVideoElement) {
+      return { w: src.videoWidth || 1, h: src.videoHeight || 1 };
     }
-    return { w: imageSource.naturalWidth || 1, h: imageSource.naturalHeight || 1 };
+    return { w: src.width || src.naturalWidth || 1, h: src.height || src.naturalHeight || 1 };
   }
 
   function updateCanvasDimensions() {
@@ -440,7 +441,8 @@
   function renderStage() {
     const sw = stage.clientWidth, sh = stage.clientHeight;
     rctx.clearRect(0, 0, sw, sh);
-    if (!imageSource) return;
+    const src = stream ? videoEl : imageSource;
+    if (!src) return;
 
     const { w: vw, h: vh } = getSourceDimensions();
     const baseScale = Math.min(sw / vw, sh / vh);
@@ -449,12 +451,11 @@
     rctx.translate(sw / 2 + view.tx, sh / 2 + view.ty);
     rctx.rotate((view.rot * Math.PI) / 180);
     rctx.scale(view.scale * baseScale, view.scale * baseScale);
-    rctx.drawImage(imageSource, -vw / 2, -vh / 2, vw, vh);
+    rctx.drawImage(src, -vw / 2, -vh / 2, vw, vh);
     rctx.restore();
 
     drawOverlay();
 
-    // カメラストリーム稼働中は常にフレーム描画を継続する
     if (stream) {
       requestAnimationFrame(renderStage);
     }
@@ -514,7 +515,6 @@
     renderRoisUi();
   }
 
-  // ポインター操作（移動、リサイズ、回転）
   let pAction = null;
   function onRoiPointerDown(e, idx, mode) {
     e.stopPropagation(); e.preventDefault();
@@ -606,6 +606,9 @@
 
   // --- E. 正立クロップ ＆ 二値化前処理 ---
   function cropAlignedRoi(roi) {
+    const src = stream ? videoEl : imageSource;
+    if (!src) return document.createElement('canvas');
+
     const { w: vw, h: vh } = getSourceDimensions();
     const sw = stage.clientWidth, sh = stage.clientHeight;
     const baseScale = Math.min(sw / vw, sh / vh);
@@ -624,7 +627,7 @@
     ctx.translate(sw / 2 + view.tx, sh / 2 + view.ty);
     ctx.rotate((view.rot * Math.PI) / 180);
     ctx.scale(view.scale * baseScale, view.scale * baseScale);
-    ctx.drawImage(imageSource, -vw / 2, -vh / 2, vw, vh);
+    ctx.drawImage(src, -vw / 2, -vh / 2, vw, vh);
     ctx.restore();
 
     return cvs;
@@ -677,7 +680,8 @@
   }
 
   function updateBinPreview() {
-    if (!imageSource || !rois[activeRoiIndex]) return;
+    const src = stream ? videoEl : imageSource;
+    if (!src || !rois[activeRoiIndex]) return;
     const aligned = cropAlignedRoi(rois[activeRoiIndex]);
     const { canvas: bin } = binarizeCanvas(aligned);
     binCanvas.width = bin.width; binCanvas.height = bin.height;
@@ -696,7 +700,8 @@
   }
 
   async function scanAllRois() {
-    if (isBusy || !imageSource) return;
+    const src = stream ? videoEl : imageSource;
+    if (isBusy || !src) return;
     isBusy = true;
     try {
       await ensureOcrWorker();
@@ -732,8 +737,9 @@
         setCodeToInputs(rois[activeRoiIndex].code);
       }
 
-      // すべての枠で有効な6桁コードが確定した場合のみカメラを自動停止
+      // すべての枠で有効な6桁コードが確定した場合のみカメラを自動停止（静止画保持）
       if (allValid && stream) {
+        freezeCameraToStatic();
         stopCamera();
         statusEl.textContent = "✅ 全枠の読み取りが完了したため、カメラを自動停止しました。";
         return;
@@ -747,6 +753,17 @@
     }
   }
 
+  // カメラ映像の最終フレームをCanvasに焼き付けて静止画化
+  function freezeCameraToStatic() {
+    if (!videoEl || !videoEl.videoWidth) return;
+    const freezeCanvas = document.createElement('canvas');
+    freezeCanvas.width = videoEl.videoWidth;
+    freezeCanvas.height = videoEl.videoHeight;
+    const fctx = freezeCanvas.getContext('2d');
+    fctx.drawImage(videoEl, 0, 0, freezeCanvas.width, freezeCanvas.height);
+    imageSource = freezeCanvas;
+  }
+
   // --- C. カメラ起動・停止 ---
   async function startCamera() {
     try {
@@ -755,11 +772,10 @@
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: false
       });
-      const vid = document.createElement('video');
-      vid.autoplay = true; vid.muted = true; vid.playsInline = true;
-      vid.srcObject = stream;
-      await vid.play();
-      imageSource = vid;
+      videoEl = document.createElement('video');
+      videoEl.autoplay = true; videoEl.muted = true; videoEl.playsInline = true;
+      videoEl.srcObject = stream;
+      await videoEl.play();
 
       updateCanvasDimensions();
       renderStage();
@@ -777,9 +793,13 @@
 
   function stopCamera() {
     if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
-    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    if (stream) {
+      freezeCameraToStatic(); // 停止前に最終フレームを静止画として保持
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+    }
     startCamBtn.disabled = false; stopCamBtn.disabled = true; scanNowBtn.disabled = false;
-    if (imageSource instanceof HTMLVideoElement) imageSource = null;
+    renderStage(); // 静止画で画面を再描画保持
     statusEl.textContent = "カメラ停止中。";
   }
 
