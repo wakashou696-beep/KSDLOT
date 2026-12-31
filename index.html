@@ -35,6 +35,11 @@
       background: #28313d; color: #fff; border: 1px solid var(--border);
       border-radius: 6px; padding: 2px 6px; font-size: 0.8rem;
     }
+    .lock-btn {
+      background: #28313d; border: 1px solid var(--border); border-radius: 6px;
+      color: #fff; font-size: 0.72rem; padding: 3px 7px; cursor: pointer; display: flex; align-items: center; gap: 3px;
+    }
+    .lock-btn.locked { background: #b08800; border-color: #d29922; font-weight: bold; }
     .header-actions { display: flex; gap: 4px; }
     .btn-icon {
       border: 1px solid var(--border); border-radius: 6px; background: #28313d;
@@ -55,6 +60,7 @@
       text-transform: uppercase; padding: 0;
     }
     .code-box:focus { border-color: var(--accent); outline: none; background: #2f3846; }
+    .code-box.manual-locked { border-color: #d29922; }
 
     .result-banner {
       display: flex; justify-content: space-between; align-items: center;
@@ -128,9 +134,15 @@
     }
     .modal-content {
       background: #1c222a; border: 1px solid var(--border); border-radius: 12px;
-      width: min(100%, 460px); max-height: 85dvh; display: flex; flex-direction: column; padding: 12px;
+      width: min(100%, 480px); height: 85dvh; max-height: 600px;
+      display: flex; flex-direction: column; padding: 12px; overflow: hidden;
     }
-    .modal-body { overflow-y: auto; margin: 8px 0; }
+    .modal-header { flex-shrink: 0; }
+    .modal-body {
+      flex: 1 1 auto; overflow-y: auto; margin: 8px 0; min-height: 0;
+      -webkit-overflow-scrolling: touch; touch-action: pan-y;
+    }
+    .modal-footer { flex-shrink: 0; display: flex; gap: 6px; }
     .rule-table { width: 100%; border-collapse: collapse; }
     .rule-table th, .rule-table td { border: 1px solid var(--border); padding: 5px; text-align: left; }
     .rule-table input {
@@ -162,6 +174,7 @@
     <div class="panel-header">
       <div class="header-left">
         <select id="baseYearSelect"></select>
+        <button class="lock-btn" id="lockModeBtn" title="手動編集した内容を自動スキャンで上書きしないよう固定します">自動 🔓</button>
       </div>
       <div class="header-actions">
         <button class="btn-icon" id="helpBtn" title="使い方ガイド">❓</button>
@@ -243,6 +256,11 @@
   </div>
 
   <div class="help-section">
+    <h4>【手動固定ロック機能】</h4>
+    <div class="help-item"><span class="help-badge" style="color:#d29922;">手動 🔒</span><span>手動で入力枠を変更すると自動的にロックされ、スキャン結果による上書きを防止します。「自動 🔓」を押すと自動スキャン反映に戻ります。</span></div>
+  </div>
+
+  <div class="help-section">
     <h4>【ジェスチャー操作（画面タッチ）】</h4>
     <div class="help-item"><span class="help-badge">枠内ドラッグ</span><span>1本指で枠の移動（指を離すと自動で即スキャン）</span></div>
     <div class="help-item"><span class="help-badge">枠つまみ</span><span>右下：サイズ変更 ／ 上丸：回転</span></div>
@@ -250,35 +268,26 @@
     <div class="help-item"><span class="help-badge">2本指ピンチ</span><span><b>2本指で広げる/狭める ➜ 画像の拡大・縮小（ズーム）</b></span></div>
     <div class="help-item"><span class="help-badge">2本指ドラッグ</span><span><b>2本指でなぞる ➜ 画像の平行移動（パン）</b></span></div>
   </div>
-
-  <div class="help-section">
-    <h4>【画像表示・設定ボタン】</h4>
-    <div class="help-item"><span class="help-badge">🔄</span><span>画像を時計回りに90度回転</span></div>
-    <div class="help-item"><span class="help-badge">🔍＋/－</span><span>画像の拡大・縮小（ボタン操作）</span></div>
-    <div class="help-item"><span class="help-badge">🎯</span><span>画像の位置・拡大率を中央初期状態にリセット</span></div>
-    <div class="help-item"><span class="help-badge">🗑️</span><span>手動入力ボックスの文字をすべてクリア</span></div>
-    <div class="help-item"><span class="help-badge">⚙️</span><span>ラインコードマスター設定（一覧直接編集）</span></div>
-  </div>
 </div>
 
 <!-- ライン設定モーダル -->
 <div class="modal-backdrop" id="settingModal">
   <div class="modal-content">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
+    <div class="modal-header" style="display:flex; justify-content:space-between; align-items:center;">
       <h3 style="margin:0; font-size:1.05rem;">⚙️ ラインコードマスター設定</h3>
       <button class="btn-icon" id="closeModalBtn" style="height:28px;">✕</button>
     </div>
-    <p style="font-size:0.75rem; color:var(--text-sub); margin:4px 0;">各行を直接打ち替えて編集できます。</p>
+    <p style="font-size:0.75rem; color:var(--text-sub); margin:4px 0;" class="modal-header">各行を直接打ち替えて編集できます（上下にスクロール可能）。</p>
     <div class="modal-body">
       <table class="rule-table">
         <thead><tr><th style="width:50px; text-align:center;">記号</th><th>正式ライン名称</th><th style="width:36px; text-align:center;">削</th></tr></thead>
         <tbody id="ruleTableBody"></tbody>
       </table>
-      <button id="addRowBtn" style="margin-top:6px; width:100%; padding:5px; background:#28313d; border:1px solid var(--border); color:#fff; border-radius:6px; cursor:pointer;">
+      <button id="addRowBtn" style="margin-top:8px; width:100%; padding:7px; background:#28313d; border:1px solid var(--border); color:#fff; border-radius:6px; cursor:pointer;">
         ＋ 新しいラインを追加
       </button>
     </div>
-    <div style="display:flex; gap:6px;">
+    <div class="modal-footer">
       <button id="saveLocalBtn" class="btn-icon primary" style="flex:1; height:34px; font-size:0.85rem;">保存</button>
       <button id="downloadJsonBtn" class="btn-icon" style="flex:1; height:34px; font-size:0.85rem;">JSON書出</button>
     </div>
@@ -301,11 +310,14 @@
   let autoThreshold = true, manualThreshold = 128;
   let activeRoiIndex = 0;
   let scanDebounceTimer = null;
+  let isManualLocked = false; // 手動固定ロックフラグ
 
-  let rois = [{ x: 0.22, y: 0.35, w: 0.56, h: 0.22, rot: 0, code: "", dateText: "", lineText: "" }];
+  // charBoxes: [{ char: '5', relX: 0.15 }] のように各文字の相対X座標（0.0〜1.0）を記録
+  let rois = [{ x: 0.22, y: 0.35, w: 0.56, h: 0.22, rot: 0, code: "", dateText: "", lineText: "", charBoxes: [] }];
 
   // DOM要素
   const baseYearSelect = document.getElementById('baseYearSelect');
+  const lockModeBtn = document.getElementById('lockModeBtn');
   const codeInputs = [0,1,2,3,4,5].map(i => document.getElementById(`c${i}`));
   const resDate = document.getElementById('resDate');
   const resExtra = document.getElementById('resExtra');
@@ -389,7 +401,7 @@
       if (Array.isArray(saved) && saved.length > 0) {
         rois = saved.map(r => ({
           x: r.x, y: r.y, w: r.w, h: r.h, rot: r.rot || 0,
-          code: "", dateText: "", lineText: ""
+          code: "", dateText: "", lineText: "", charBoxes: []
         }));
       }
     } catch(_) {}
@@ -416,7 +428,22 @@
     updateDecodeDisplay();
   }
 
-  // --- デコード処理（桁数不足でもエラーを出さず読めた分だけ安全に処理） ---
+  // --- 手動ロック状態の切替・反映 ---
+  function setManualLock(locked) {
+    isManualLocked = locked;
+    if (isManualLocked) {
+      lockModeBtn.textContent = "手動 🔒";
+      lockModeBtn.classList.add('locked');
+      codeInputs.forEach(inp => inp.classList.add('manual-locked'));
+    } else {
+      lockModeBtn.textContent = "自動 🔓";
+      lockModeBtn.classList.remove('locked');
+      codeInputs.forEach(inp => inp.classList.remove('manual-locked'));
+      triggerAutoScan();
+    }
+  }
+
+  // --- デコード処理 ---
   function decodeCode(codeStr) {
     const c = (codeStr || '').toUpperCase();
     if (!c) return null;
@@ -614,7 +641,7 @@
     window.addEventListener('pointermove', onRoiPointerMove);
     window.addEventListener('pointerup', onRoiPointerUp);
     renderRoisUi();
-    if (r.code) setCodeToInputs(r.code);
+    if (r.code && !isManualLocked) setCodeToInputs(r.code);
   }
 
   function onRoiPointerMove(e) {
@@ -659,7 +686,7 @@
     }, 200);
   }
 
-  // ★ オーバーレイ描画（1文字ずつの写真位置対比＆2行目以降の自動縮小フィット）
+  // ★ オーバーレイ描画（OCR認識文字の実X座標連動 ＆ 2・3行目の最大フォント自動フィット）
   function drawOverlay() {
     const sw = stage.clientWidth, sh = stage.clientHeight;
     octx.clearRect(0, 0, sw, sh);
@@ -674,75 +701,87 @@
 
       const rw = r.w * sw, rh = r.h * sh;
       const codeStr = r.code.toUpperCase();
-      const numChars = Math.max(codeStr.length, 6); // 基準6桁ピッチ
-      const charPitch = rw / numChars;
 
-      // 1文字のフォントサイズはピッチと枠の高さからジャストサイズを計算
-      const codeFontSize = Math.max(12, Math.min(22, Math.round(charPitch * 0.72)));
-      const subBaseFontSize = 12;
+      // 各文字の基本ピッチとフォントサイズ
+      const basePitch = rw / Math.max(codeStr.length, 6);
+      const codeFontSize = Math.max(13, Math.min(24, Math.round(basePitch * 0.75)));
 
-      // 行の高さ計算
       const line1H = codeFontSize + 6;
-      const line2H = r.dateText ? 18 : 0;
-      const line3H = r.lineText ? 16 : 0;
+      const line2H = r.dateText ? 22 : 0;
+      const line3H = r.lineText ? 18 : 0;
       const padY = 5;
       const labelH = line1H + line2H + line3H + padY * 2;
-      const labelW = Math.max(rw, 150);
+      const labelW = Math.max(rw, 160);
+      const maxTextW = labelW - 12; // 左右余白分を差し引いた最大許容幅
 
       octx.fillStyle = idx === activeRoiIndex ? 'rgba(16, 24, 34, 0.94)' : 'rgba(18, 22, 28, 0.9)';
       octx.strokeStyle = idx === activeRoiIndex ? '#32d583' : '#485464';
       octx.lineWidth = 1.5;
 
-      // バナー背景（枠の直下に配置）
+      // バナー背景
       octx.fillRect(-labelW / 2, rh / 2 + 4, labelW, labelH);
       octx.strokeRect(-labelW / 2, rh / 2 + 4, labelW, labelH);
 
-      // --- 1行目：写真の印字幅に合わせ1文字ずつ等間隔均等配置 ---
+      // --- 1行目: OCRで読み取った実文字の横座標から表示位置を決めて描画 ---
       octx.fillStyle = '#ffffff';
       octx.font = `bold ${codeFontSize}px monospace, system-ui`;
       octx.textAlign = 'center';
       octx.textBaseline = 'middle';
 
       const line1Y = rh / 2 + 4 + padY + line1H / 2;
-      const startX = -rw / 2 + charPitch / 2;
+      const hasBoxes = Array.isArray(r.charBoxes) && r.charBoxes.length === codeStr.length;
 
       for (let i = 0; i < codeStr.length; i++) {
-        const charX = startX + i * charPitch;
+        let charX;
+        if (hasBoxes && typeof r.charBoxes[i]?.relX === 'number') {
+          // 画像内で実際に検出されたバウンディングボックスの横座標中央に合わせる
+          charX = -rw / 2 + r.charBoxes[i].relX * rw;
+        } else {
+          // フォールバック: 均等ピッチ配分
+          charX = -rw / 2 + basePitch * (i + 0.5);
+        }
+        // バナーからはみ出さないようクランプ
+        charX = Math.max(-labelW / 2 + 10, Math.min(labelW / 2 - 10, charX));
         octx.fillText(codeStr[i], charX, line1Y);
       }
 
-      // --- 2行目：変換日時（バナー幅に収まるよう自動フォント縮小） ---
+      // --- 2行目: 変換日時（枠をオーバーせず改行もせず一番大きいフォントサイズで描画） ---
       let curY = rh / 2 + 4 + padY + line1H;
-      const maxTextW = labelW - 12;
-
       if (r.dateText) {
         octx.fillStyle = '#7ee787';
-        fitTextInWidth(octx, r.dateText, 0, curY + line2H / 2, subBaseFontSize, true, maxTextW);
+        fitMaxTextInWidth(octx, r.dateText, 0, curY + line2H / 2, maxTextW, line2H - 4, true);
         curY += line2H;
       }
 
-      // --- 3行目：ライン名（バナー幅に収まるよう自動フォント縮小） ---
+      // --- 3行目: ライン名（枠をオーバーせず改行もせず一番大きいフォントサイズで描画） ---
       if (r.lineText) {
         octx.fillStyle = '#a5d6ff';
-        fitTextInWidth(octx, r.lineText, 0, curY + line3H / 2, subBaseFontSize - 1, false, maxTextW);
+        fitMaxTextInWidth(octx, r.lineText, 0, curY + line3H / 2, maxTextW, line3H - 4, false);
       }
 
       octx.restore();
     });
   }
 
-  // テキストが指定幅を超えないようにフォントサイズを縮小して1行で描画する関数
-  function fitTextInWidth(ctx, text, x, y, baseSize, isBold, maxWidth) {
-    let size = baseSize;
-    ctx.font = `${isBold ? 'bold ' : ''}${size}px system-ui`;
-    let metrics = ctx.measureText(text);
+  // 指定の幅と高さをオーバーせず、改行なしで最大となるフォントサイズを求めて描画する関数
+  function fitMaxTextInWidth(ctx, text, x, y, maxWidth, maxHeight, isBold) {
+    let low = 8;
+    let high = Math.min(32, maxHeight);
+    let bestSize = low;
 
-    while (metrics.width > maxWidth && size > 8) {
-      size -= 0.5;
-      ctx.font = `${isBold ? 'bold ' : ''}${size}px system-ui`;
-      metrics = ctx.measureText(text);
+    // 二分探索で最大フォントサイズを高速探索
+    for (let i = 0; i < 6; i++) {
+      const mid = (low + high) / 2;
+      ctx.font = `${isBold ? 'bold ' : ''}${mid}px system-ui`;
+      if (ctx.measureText(text).width <= maxWidth) {
+        bestSize = mid;
+        low = mid + 0.5;
+      } else {
+        high = mid - 0.5;
+      }
     }
 
+    ctx.font = `${isBold ? 'bold ' : ''}${bestSize}px system-ui`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, x, y);
@@ -927,10 +966,31 @@
         const aligned = cropAlignedRoi(roi);
         const { canvas: bin } = binarizeCanvas(aligned);
 
-        const { data: { text } } = await ocrWorker.recognize(bin);
-        let raw = (text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const res = await ocrWorker.recognize(bin);
+        const data = res.data;
 
+        // 各文字の検出されたバウンディングボックス（X座標）を抽出
+        const detectedSymbols = [];
+        if (data.symbols && data.symbols.length > 0) {
+          for (const s of data.symbols) {
+            const char = (s.text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (char && s.bbox) {
+              const midX = (s.bbox.x0 + s.bbox.x1) / 2;
+              detectedSymbols.push({ char, relX: midX / bin.width });
+            }
+          }
+        }
+
+        let raw = (data.text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
         if (raw.length === 6 && raw[1] === '1') raw = raw[0] + 'I' + raw.slice(2);
+
+        // 文字数と検出ボックス数を揃える
+        if (detectedSymbols.length === raw.length) {
+          roi.charBoxes = detectedSymbols;
+        } else {
+          // 不一致時は等間隔ピッチの相対X座標を生成
+          roi.charBoxes = raw.split('').map((c, idx) => ({ char: c, relX: (idx + 0.5) / Math.max(raw.length, 6) }));
+        }
 
         const d = decodeCode(raw);
         if (d && d.valid && !d.incomplete) {
@@ -950,7 +1010,8 @@
       drawOverlay();
       updateBinPreview();
 
-      if (rois[activeRoiIndex]?.code) {
+      // ★ ユーザーが手動で固定していない場合のみテキストボックスに自動反映
+      if (!isManualLocked && rois[activeRoiIndex]?.code) {
         setCodeToInputs(rois[activeRoiIndex].code);
       }
 
@@ -961,7 +1022,7 @@
         return;
       }
 
-      statusEl.textContent = "解析完了";
+      statusEl.textContent = isManualLocked ? "解析完了（手動ロック中 🔒）" : "解析完了";
     } catch(e) {
       statusEl.textContent = "OCRエラー: " + (e.message || e);
     } finally {
@@ -1108,9 +1169,11 @@
   }
 
   function setupEvents() {
+    // 手動入力時：自動的に手動固定モードに移行
     codeInputs.forEach((inp, idx) => {
       inp.addEventListener('input', () => {
         inp.value = inp.value.toUpperCase().replace(/[^0-9A-Z]/g, '');
+        setManualLock(true);
         if (inp.value && idx < 5) codeInputs[idx + 1].focus();
         updateDecodeDisplay();
       });
@@ -1119,11 +1182,19 @@
       });
       inp.addEventListener('focus', () => inp.select());
     });
+
+    lockModeBtn.addEventListener('click', () => {
+      setManualLock(!isManualLocked);
+    });
+
     baseYearSelect.addEventListener('change', (e) => {
       baseDecade = Number(e.target.value);
       updateDecodeDisplay();
     });
-    clearCodeBtn.addEventListener('click', () => setCodeToInputs(''));
+    clearCodeBtn.addEventListener('click', () => {
+      setManualLock(false);
+      setCodeToInputs('');
+    });
 
     startCamBtn.addEventListener('click', startCamera);
     stopCamBtn.addEventListener('click', stopCamera);
@@ -1133,7 +1204,8 @@
       const f = e.target.files[0];
       if (!f) return;
       stopCamera();
-      rois.forEach(r => { r.code = ""; r.dateText = ""; r.lineText = ""; });
+      rois.forEach(r => { r.code = ""; r.dateText = ""; r.lineText = ""; r.charBoxes = []; });
+      setManualLock(false);
       setCodeToInputs('');
 
       const img = new Image();
@@ -1151,7 +1223,7 @@
     });
 
     addRoiBtn.addEventListener('click', () => {
-      rois.push({ x: 0.25, y: 0.25, w: 0.5, h: 0.2, rot: 0, code: "", dateText: "", lineText: "" });
+      rois.push({ x: 0.25, y: 0.25, w: 0.5, h: 0.2, rot: 0, code: "", dateText: "", lineText: "", charBoxes: [] });
       activeRoiIndex = rois.length - 1;
       saveRoisGeometry();
       renderRoisUi();
