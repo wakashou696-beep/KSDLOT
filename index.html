@@ -60,7 +60,7 @@
       text-transform: uppercase; padding: 0;
     }
     .code-box:focus { border-color: var(--accent); outline: none; background: #2f3846; }
-    .code-box.manual-locked { border-color: #d29922; }
+    .code-box.manual-locked { border-color: #d29922; background: #2f2d22; }
 
     .result-banner {
       display: flex; justify-content: space-between; align-items: center;
@@ -174,7 +174,7 @@
     <div class="panel-header">
       <div class="header-left">
         <select id="baseYearSelect"></select>
-        <button class="lock-btn" id="lockModeBtn" title="手動編集した内容を自動スキャンで上書きしないよう固定します">自動 🔓</button>
+        <button class="lock-btn" id="lockModeBtn" title="手動編集内容を固定中。クリックまたは⚡（再スキャン）で解除">自動 🔓</button>
       </div>
       <div class="header-actions">
         <button class="btn-icon" id="helpBtn" title="使い方ガイド">❓</button>
@@ -218,7 +218,7 @@
     <div class="tool-group">
       <button class="btn-icon primary" id="startCamBtn" title="カメラ開始">▶️</button>
       <button class="btn-icon" id="stopCamBtn" disabled title="停止">⏹️</button>
-      <button class="btn-icon success" id="scanNowBtn" disabled title="今すぐスキャン">⚡</button>
+      <button class="btn-icon success" id="scanNowBtn" disabled title="今すぐ再スキャン（ロック解除）">⚡</button>
       <label class="btn-icon" title="静止画読込" style="margin:0;">
         📁<input type="file" id="fileInput" accept="image/*" style="display:none;">
       </label>
@@ -246,23 +246,23 @@
   </div>
 
   <div class="help-section">
+    <h4>【手動固定ロックと再スキャン】</h4>
+    <div class="help-item"><span class="help-badge" style="color:#d29922;">手動 🔒</span><span>手動入力を行うと<b>スキャンが完全停止</b>し、画面のオーバーレイ文字も手動入力値のまま固定されます（画像操作や閾値変更を行っても上書きされません）。</span></div>
+    <div class="help-item"><span class="help-badge success">⚡</span><span><b>再スキャン実行</b>：手動固定ロックを解除し、最新の映像・画像から改めてOCRスキャンを実行します。</span></div>
+  </div>
+
+  <div class="help-section">
     <h4>【メイン・ファイル操作】</h4>
     <div class="help-item"><span class="help-badge primary">▶️</span><span>カメラ起動（連続スキャン）</span></div>
     <div class="help-item"><span class="help-badge">⏹️</span><span>カメラ停止（最終フレームを静止画保持）</span></div>
-    <div class="help-item"><span class="help-badge success">⚡</span><span>今すぐOCRスキャン実行</span></div>
     <div class="help-item"><span class="help-badge">📁</span><span>保存された写真・静止画を読み込み</span></div>
     <div class="help-item"><span class="help-badge">＋▢</span><span>読み取り枠（ROI）を追加</span></div>
     <div class="help-item"><span class="help-badge primary">📤</span><span><b>証跡共有・保存</b>（画面の見た目そのままキャプチャ出力）</span></div>
   </div>
 
   <div class="help-section">
-    <h4>【手動固定ロック機能】</h4>
-    <div class="help-item"><span class="help-badge" style="color:#d29922;">手動 🔒</span><span>手動で入力枠を変更すると自動的にロックされ、スキャン結果による上書きを防止します。「自動 🔓」を押すと自動スキャン反映に戻ります。</span></div>
-  </div>
-
-  <div class="help-section">
     <h4>【ジェスチャー操作（画面タッチ）】</h4>
-    <div class="help-item"><span class="help-badge">枠内ドラッグ</span><span>1本指で枠の移動（指を離すと自動で即スキャン）</span></div>
+    <div class="help-item"><span class="help-badge">枠内ドラッグ</span><span>1本指で枠の移動（ロック解除中なら自動スキャン）</span></div>
     <div class="help-item"><span class="help-badge">枠つまみ</span><span>右下：サイズ変更 ／ 上丸：回転</span></div>
     <div class="help-item"><span class="help-badge">背景スワイプ</span><span><b>枠以外の背景を左右に1本指スワイプ ➜ 二値化閾値をリアルタイム調整</b></span></div>
     <div class="help-item"><span class="help-badge">2本指ピンチ</span><span><b>2本指で広げる/狭める ➜ 画像の拡大・縮小（ズーム）</b></span></div>
@@ -312,7 +312,6 @@
   let scanDebounceTimer = null;
   let isManualLocked = false; // 手動固定ロックフラグ
 
-  // charBoxes: [{ char: '5', relX: 0.15 }] のように各文字の相対X座標（0.0〜1.0）を記録
   let rois = [{ x: 0.22, y: 0.35, w: 0.56, h: 0.22, rot: 0, code: "", dateText: "", lineText: "", charBoxes: [] }];
 
   // DOM要素
@@ -435,11 +434,12 @@
       lockModeBtn.textContent = "手動 🔒";
       lockModeBtn.classList.add('locked');
       codeInputs.forEach(inp => inp.classList.add('manual-locked'));
+      statusEl.textContent = "手動固定中（自動スキャン停止中。⚡で再スキャン）";
     } else {
       lockModeBtn.textContent = "自動 🔓";
       lockModeBtn.classList.remove('locked');
       codeInputs.forEach(inp => inp.classList.remove('manual-locked'));
-      triggerAutoScan();
+      statusEl.textContent = "自動モードに復帰しました";
     }
   }
 
@@ -500,6 +500,7 @@
     updateDecodeDisplay();
   }
 
+  // 手動入力内容を画面上のアクティブ枠およびオーバーレイにも直ちに反映
   function updateDecodeDisplay() {
     const code = getCurrentInputCode();
     const d = decodeCode(code);
@@ -508,6 +509,12 @@
       resDate.textContent = "未確定";
       resDate.className = "result-date";
       resExtra.textContent = "-";
+      if (rois[activeRoiIndex]) {
+        rois[activeRoiIndex].code = "";
+        rois[activeRoiIndex].dateText = "";
+        rois[activeRoiIndex].lineText = "";
+        drawOverlay();
+      }
       return;
     }
 
@@ -515,6 +522,12 @@
       resDate.textContent = "形式エラー";
       resDate.className = "result-date result-warn";
       resExtra.textContent = d.err || "";
+      if (rois[activeRoiIndex]) {
+        rois[activeRoiIndex].code = code;
+        rois[activeRoiIndex].dateText = "形式エラー";
+        rois[activeRoiIndex].lineText = d.err || "";
+        drawOverlay();
+      }
       return;
     }
 
@@ -531,6 +544,10 @@
       rois[activeRoiIndex].code = code;
       rois[activeRoiIndex].dateText = d.incomplete ? "" : (d.dateText + (d.timeText ? ` ${d.timeText}` : ""));
       rois[activeRoiIndex].lineText = d.lineText;
+      // 手動修正時は等間隔ピッチを再生成してオーバーレイを再描画
+      rois[activeRoiIndex].charBoxes = code.split('').map((ch, idx) => ({
+        char: ch, relX: (idx + 0.5) / Math.max(code.length, 6)
+      }));
       drawOverlay();
     }
   }
@@ -676,17 +693,19 @@
     window.removeEventListener('pointermove', onRoiPointerMove);
     window.removeEventListener('pointerup', onRoiPointerUp);
     updateBinPreview();
-    triggerAutoScan();
+    // 手動固定ロック中でなければ自動スキャン
+    if (!isManualLocked) triggerAutoScan();
   }
 
   function triggerAutoScan() {
+    if (isManualLocked) return; // ロック中はスキャンを完全ブロック
     if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
     scanDebounceTimer = setTimeout(() => {
-      if (imageSource || stream) scanAllRois();
+      if (!isManualLocked && (imageSource || stream)) scanAllRois();
     }, 200);
   }
 
-  // ★ オーバーレイ描画（OCR認識文字の実X座標連動 ＆ 2・3行目の最大フォント自動フィット）
+  // --- オーバーレイ描画 ---
   function drawOverlay() {
     const sw = stage.clientWidth, sh = stage.clientHeight;
     octx.clearRect(0, 0, sw, sh);
@@ -702,7 +721,6 @@
       const rw = r.w * sw, rh = r.h * sh;
       const codeStr = r.code.toUpperCase();
 
-      // 各文字の基本ピッチとフォントサイズ
       const basePitch = rw / Math.max(codeStr.length, 6);
       const codeFontSize = Math.max(13, Math.min(24, Math.round(basePitch * 0.75)));
 
@@ -712,17 +730,16 @@
       const padY = 5;
       const labelH = line1H + line2H + line3H + padY * 2;
       const labelW = Math.max(rw, 160);
-      const maxTextW = labelW - 12; // 左右余白分を差し引いた最大許容幅
+      const maxTextW = labelW - 12;
 
       octx.fillStyle = idx === activeRoiIndex ? 'rgba(16, 24, 34, 0.94)' : 'rgba(18, 22, 28, 0.9)';
-      octx.strokeStyle = idx === activeRoiIndex ? '#32d583' : '#485464';
+      octx.strokeStyle = idx === activeRoiIndex ? (isManualLocked ? '#d29922' : '#32d583') : '#485464';
       octx.lineWidth = 1.5;
 
-      // バナー背景
       octx.fillRect(-labelW / 2, rh / 2 + 4, labelW, labelH);
       octx.strokeRect(-labelW / 2, rh / 2 + 4, labelW, labelH);
 
-      // --- 1行目: OCRで読み取った実文字の横座標から表示位置を決めて描画 ---
+      // 1行目: 認識・手動入力コード
       octx.fillStyle = '#ffffff';
       octx.font = `bold ${codeFontSize}px monospace, system-ui`;
       octx.textAlign = 'center';
@@ -734,26 +751,23 @@
       for (let i = 0; i < codeStr.length; i++) {
         let charX;
         if (hasBoxes && typeof r.charBoxes[i]?.relX === 'number') {
-          // 画像内で実際に検出されたバウンディングボックスの横座標中央に合わせる
           charX = -rw / 2 + r.charBoxes[i].relX * rw;
         } else {
-          // フォールバック: 均等ピッチ配分
           charX = -rw / 2 + basePitch * (i + 0.5);
         }
-        // バナーからはみ出さないようクランプ
         charX = Math.max(-labelW / 2 + 10, Math.min(labelW / 2 - 10, charX));
         octx.fillText(codeStr[i], charX, line1Y);
       }
 
-      // --- 2行目: 変換日時（枠をオーバーせず改行もせず一番大きいフォントサイズで描画） ---
+      // 2行目: 変換日時（最大フォント・改行なしフィット）
       let curY = rh / 2 + 4 + padY + line1H;
       if (r.dateText) {
-        octx.fillStyle = '#7ee787';
+        octx.fillStyle = r.dateText === '形式エラー' ? '#f85149' : '#7ee787';
         fitMaxTextInWidth(octx, r.dateText, 0, curY + line2H / 2, maxTextW, line2H - 4, true);
         curY += line2H;
       }
 
-      // --- 3行目: ライン名（枠をオーバーせず改行もせず一番大きいフォントサイズで描画） ---
+      // 3行目: ライン名（最大フォント・改行なしフィット）
       if (r.lineText) {
         octx.fillStyle = '#a5d6ff';
         fitMaxTextInWidth(octx, r.lineText, 0, curY + line3H / 2, maxTextW, line3H - 4, false);
@@ -763,13 +777,11 @@
     });
   }
 
-  // 指定の幅と高さをオーバーせず、改行なしで最大となるフォントサイズを求めて描画する関数
   function fitMaxTextInWidth(ctx, text, x, y, maxWidth, maxHeight, isBold) {
     let low = 8;
     let high = Math.min(32, maxHeight);
     let bestSize = low;
 
-    // 二分探索で最大フォントサイズを高速探索
     for (let i = 0; i < 6; i++) {
       const mid = (low + high) / 2;
       ctx.font = `${isBold ? 'bold ' : ''}${mid}px system-ui`;
@@ -846,7 +858,7 @@
       if (bgSwipeAction && activePointers.size === 0) {
         bgSwipeAction = null;
         localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: autoThreshold, val: manualThreshold }));
-        triggerAutoScan();
+        if (!isManualLocked) triggerAutoScan();
       }
       if (activePointers.size < 2) pinchStartDist = 0;
     };
@@ -952,8 +964,8 @@
   }
 
   async function scanAllRois() {
-    const src = stream ? videoEl : imageSource;
-    if (isBusy || !src || isPausedForHelp) return;
+    // ロック中、ビジー中、ソース不在、ヘルプ中はスキャンを行わない
+    if (isManualLocked || isBusy || !(stream || imageSource) || isPausedForHelp) return;
     isBusy = true;
     try {
       await ensureOcrWorker();
@@ -969,7 +981,6 @@
         const res = await ocrWorker.recognize(bin);
         const data = res.data;
 
-        // 各文字の検出されたバウンディングボックス（X座標）を抽出
         const detectedSymbols = [];
         if (data.symbols && data.symbols.length > 0) {
           for (const s of data.symbols) {
@@ -984,11 +995,9 @@
         let raw = (data.text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
         if (raw.length === 6 && raw[1] === '1') raw = raw[0] + 'I' + raw.slice(2);
 
-        // 文字数と検出ボックス数を揃える
         if (detectedSymbols.length === raw.length) {
           roi.charBoxes = detectedSymbols;
         } else {
-          // 不一致時は等間隔ピッチの相対X座標を生成
           roi.charBoxes = raw.split('').map((c, idx) => ({ char: c, relX: (idx + 0.5) / Math.max(raw.length, 6) }));
         }
 
@@ -1010,8 +1019,7 @@
       drawOverlay();
       updateBinPreview();
 
-      // ★ ユーザーが手動で固定していない場合のみテキストボックスに自動反映
-      if (!isManualLocked && rois[activeRoiIndex]?.code) {
+      if (rois[activeRoiIndex]?.code) {
         setCodeToInputs(rois[activeRoiIndex].code);
       }
 
@@ -1022,7 +1030,7 @@
         return;
       }
 
-      statusEl.textContent = isManualLocked ? "解析完了（手動ロック中 🔒）" : "解析完了";
+      statusEl.textContent = "解析完了";
     } catch(e) {
       statusEl.textContent = "OCRエラー: " + (e.message || e);
     } finally {
@@ -1056,10 +1064,12 @@
       renderStage();
 
       startCamBtn.disabled = true; stopCamBtn.disabled = false; scanNowBtn.disabled = false;
-      statusEl.textContent = "カメラ起動中（1.5秒間隔でスキャン）";
+      statusEl.textContent = isManualLocked ? "カメラ起動中（手動固定中 🔒）" : "カメラ起動中（1.5秒間隔でスキャン）";
 
       if (scanTimer) clearInterval(scanTimer);
-      scanTimer = setInterval(() => { if (!isPausedForHelp) scanAllRois(); }, 1500);
+      scanTimer = setInterval(() => {
+        if (!isPausedForHelp && !isManualLocked) scanAllRois();
+      }, 1500);
     } catch(err) {
       statusEl.textContent = "カメラ開始失敗: " + (err.message || err);
       stopCamera();
@@ -1095,7 +1105,7 @@
         pctx.save();
         pctx.translate(cx, cy);
         pctx.rotate((r.rot * Math.PI) / 180);
-        pctx.strokeStyle = '#32d583';
+        pctx.strokeStyle = isManualLocked ? '#d29922' : '#32d583';
         pctx.lineWidth = 2.5;
         pctx.strokeRect(-(r.w * sw) / 2, -(r.h * sh) / 2, r.w * sw, r.h * sh);
         pctx.restore();
@@ -1134,7 +1144,9 @@
     helpOverlay.style.display = 'none';
     isPausedForHelp = false;
     if (stream) {
-      scanTimer = setInterval(() => { if (!isPausedForHelp) scanAllRois(); }, 1500);
+      scanTimer = setInterval(() => {
+        if (!isPausedForHelp && !isManualLocked) scanAllRois();
+      }, 1500);
       renderStage();
     }
   }
@@ -1169,7 +1181,7 @@
   }
 
   function setupEvents() {
-    // 手動入力時：自動的に手動固定モードに移行
+    // 手動入力時：手動固定モードにロックし、オーバーレイにも即座に手動値を固定表示
     codeInputs.forEach((inp, idx) => {
       inp.addEventListener('input', () => {
         inp.value = inp.value.toUpperCase().replace(/[^0-9A-Z]/g, '');
@@ -1183,14 +1195,17 @@
       inp.addEventListener('focus', () => inp.select());
     });
 
+    // 「手動 🔒 / 自動 🔓」ボタンを押して解除または手動固定
     lockModeBtn.addEventListener('click', () => {
       setManualLock(!isManualLocked);
+      if (!isManualLocked) scanAllRois();
     });
 
     baseYearSelect.addEventListener('change', (e) => {
       baseDecade = Number(e.target.value);
       updateDecodeDisplay();
     });
+
     clearCodeBtn.addEventListener('click', () => {
       setManualLock(false);
       setCodeToInputs('');
@@ -1198,7 +1213,12 @@
 
     startCamBtn.addEventListener('click', startCamera);
     stopCamBtn.addEventListener('click', stopCamera);
-    scanNowBtn.addEventListener('click', scanAllRois);
+
+    // ★ ユーザーが再スキャン（⚡）を押した時だけロックを解除して最新画像でスキャン実行
+    scanNowBtn.addEventListener('click', () => {
+      setManualLock(false);
+      scanAllRois();
+    });
 
     fileInput.addEventListener('change', (e) => {
       const f = e.target.files[0];
@@ -1227,7 +1247,7 @@
       activeRoiIndex = rois.length - 1;
       saveRoisGeometry();
       renderRoisUi();
-      triggerAutoScan();
+      if (!isManualLocked) triggerAutoScan();
     });
 
     shareBtn.addEventListener('click', shareProof);
@@ -1257,13 +1277,15 @@
       localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: false, val: manualThreshold }));
       updateBinPreview();
     });
-    threshSlider.addEventListener('change', () => triggerAutoScan());
+    threshSlider.addEventListener('change', () => {
+      if (!isManualLocked) triggerAutoScan();
+    });
 
     autoThreshBtn.addEventListener('click', () => {
       autoThreshold = true;
       localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: true, val: manualThreshold }));
       updateBinPreview();
-      triggerAutoScan();
+      if (!isManualLocked) triggerAutoScan();
     });
 
     helpBtn.addEventListener('click', openHelp);
