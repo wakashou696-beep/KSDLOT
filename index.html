@@ -6,7 +6,1309 @@
   <meta name="theme-color" content="#121519">
   <title>印字コード読み取り＆デコード</title>
   <style>
+    :root {<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#121519">
+  <title>印字コード読み取り＆デコード</title>
+  <style>
     :root {
+      color-scheme: dark;
+      --bg: #121519; --card-bg: #1c2128; --border: #384250;
+      --text: #f0f3f6; --text-sub: #9eaab8;
+      --primary: #238636; --accent: #1f6feb; --warn: #f85149; --roi: #32d583;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    input, select, textarea { user-select: auto; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh;
+      overflow: hidden; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    main {
+      display: flex; flex-direction: column; width: 100%; height: 100%;
+      max-width: 960px; margin: 0 auto; padding: 4px 8px; gap: 4px;
+    }
+    .decode-panel {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 5px 8px; display: flex; flex-direction: column; gap: 3px; flex-shrink: 0;
+    }
+    .panel-header { display: flex; justify-content: space-between; align-items: center; }
+    .header-left { display: flex; align-items: center; gap: 6px; }
+    .header-left select {
+      background: #28313d; color: #fff; border: 1px solid var(--border);
+      border-radius: 6px; padding: 2px 6px; font-size: 0.8rem;
+    }
+    .header-actions { display: flex; gap: 4px; }
+    .btn-icon {
+      border: 1px solid var(--border); border-radius: 6px; background: #28313d;
+      color: #fff; padding: 3px 6px; font-size: 0.95rem; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 32px; height: 30px;
+    }
+    .btn-icon:disabled { opacity: 0.35; cursor: not-allowed; }
+    .btn-icon.primary { background: var(--accent); border-color: #388bfd; }
+    .btn-icon.success { background: var(--primary); border-color: #2ea043; }
+    .inputs-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+    .input-col { display: flex; flex-direction: column; align-items: center; }
+    .input-col label { font-size: 0.62rem; color: var(--text-sub); margin-bottom: 1px; }
+    .code-box {
+      width: 100%; height: 34px; font-size: 1.15rem; font-weight: bold; text-align: center;
+      background: #272f3a; border: 2px solid #485464; border-radius: 6px; color: #fff;
+      text-transform: uppercase; padding: 0;
+    }
+    .code-box:focus { border-color: var(--accent); outline: none; background: #2f3846; }
+    .code-box.manual-locked { border-color: #ffd34e; background: #3a321b; }
+    .result-banner {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #161b22; border: 1px solid #30363d; border-radius: 5px;
+      padding: 3px 8px; min-height: 24px;
+    }
+    .result-date { font-size: 0.9rem; font-weight: bold; color: #7ee787; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .result-extra { font-size: 0.78rem; color: #a5d6ff; white-space: nowrap; }
+    .result-warn { color: var(--warn); font-weight: bold; }
+    #stage {
+      position: relative; width: 100%; flex-grow: 1; min-height: 100px;
+      overflow: hidden; background: #000; border: 1px solid var(--border);
+      border-radius: 8px; touch-action: none;
+    }
+    #renderCanvas, #overlayCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #overlayCanvas { pointer-events: none; }
+    .roi-box {
+      position: absolute; border: 2px dashed #9eaab8; background: rgba(255,255,255,0.06);
+      transform-origin: center center; cursor: move; touch-action: none;
+    }
+    .roi-box.active { border: 2.5px solid var(--roi); background: rgba(50,213,131,0.12); z-index: 10; }
+    .roi-box.manual::after {
+      content: "手動";
+      position: absolute; right: 2px; top: 2px;
+      font-size: 10px; color: #111; background: #ffd34e;
+      padding: 1px 4px; border-radius: 3px;
+    }
+    .roi-handle-resize {
+      position: absolute; width: 22px; height: 22px; right: -6px; bottom: -6px;
+      background: var(--roi); border: 2px solid #fff; border-radius: 4px; cursor: nwse-resize;
+    }
+    .roi-handle-rot {
+      position: absolute; width: 20px; height: 20px; left: 50%; top: -22px; transform: translateX(-50%);
+      background: #ffd34e; border: 2px solid #fff; border-radius: 50%; cursor: grab;
+    }
+    .roi-handle-rot::after {
+      content: ""; position: absolute; top: 16px; left: 50%; width: 2px; height: 6px;
+      background: #ffd34e; transform: translateX(-50%);
+    }
+    .roi-del-btn {
+      position: absolute; left: -8px; top: -8px; width: 20px; height: 20px; background: var(--warn);
+      color: #fff; border: 2px solid #fff; border-radius: 50%; font-size: 11px; line-height: 16px;
+      text-align: center; cursor: pointer;
+    }
+    .threshold-bar {
+      display: flex; align-items: center; gap: 6px; background: #171c23;
+      border: 1px solid #303844; border-radius: 6px; padding: 3px 6px; flex-shrink: 0;
+    }
+    .bin-preview-box {
+      position: relative; width: 75px; height: 26px; background: #000;
+      border: 1px solid #555; border-radius: 4px; overflow: hidden;
+      cursor: ew-resize; touch-action: none; flex-shrink: 0;
+    }
+    #binCanvas { width: 100%; height: 100%; image-rendering: pixelated; }
+    .thresh-label { font-size: 0.72rem; white-space: nowrap; color: var(--text-sub); width: 92px; }
+    .control-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 4px; flex-shrink: 0;
+    }
+    .tool-group { display: flex; align-items: center; gap: 3px; }
+    .status-bar {
+      font-size: 0.72rem; color: var(--text-sub); white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; flex-shrink: 0;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: none;
+      align-items: center; justify-content: center; z-index: 1000; padding: 12px;
+    }
+    .modal-content {
+      background: #1c222a; border: 1px solid var(--border); border-radius: 12px;
+      width: min(100%, 460px); max-height: 85dvh; display: flex; flex-direction: column; padding: 12px;
+    }
+    .modal-body { overflow-y: auto; margin: 8px 0; }
+    .rule-table { width: 100%; border-collapse: collapse; }
+    .rule-table th, .rule-table td { border: 1px solid var(--border); padding: 5px; text-align: left; }
+    .rule-table input {
+      width: 100%; background: #2a3340; border: 1px solid #485464; color: #fff;
+      border-radius: 4px; padding: 4px; font-size: 0.85rem;
+    }
+    #helpOverlay {
+      position: fixed; inset: 0; background: rgba(10, 14, 20, 0.94);
+      z-index: 2000; display: none; flex-direction: column; padding: 14px;
+      overflow-y: auto; color: #f0f3f6;
+    }
+    .help-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid #303844; padding-bottom: 8px; }
+    .help-section { margin-bottom: 12px; }
+    .help-section h4 { margin: 0 0 6px 0; color: #58a6ff; font-size: 0.9rem; }
+    .help-item { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 0.82rem; }
+    .help-badge {
+      min-width: 32px; height: 26px; background: #28313d; border: 1px solid #485464;
+      border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
+      font-size: 0.85rem; font-weight: bold; flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+<main>
+  <section class="decode-panel">
+    <div class="panel-header">
+      <div class="header-left">
+        <select id="baseYearSelect"></select>
+      </div>
+      <div class="header-actions">
+        <button class="btn-icon" id="helpBtn" title="使い方ガイド">❓</button>
+        <button class="btn-icon" id="clearCodeBtn" title="入力クリア">🗑️</button>
+        <button class="btn-icon" id="openSettingBtn" title="ライン設定">⚙️</button>
+      </div>
+    </div>
+    <div class="inputs-grid">
+      <div class="input-col"><label>年</label><input class="code-box" id="c0" maxlength="1"></div>
+      <div class="input-col"><label>月</label><input class="code-box" id="c1" maxlength="1"></div>
+      <div class="input-col"><label>日</label><input class="code-box" id="c2" maxlength="1"></div>
+      <div class="input-col"><label>時</label><input class="code-box" id="c3" maxlength="1"></div>
+      <div class="input-col"><label>分</label><input class="code-box" id="c4" maxlength="1"></div>
+      <div class="input-col"><label>ライン</label><input class="code-box" id="c5" maxlength="1"></div>
+    </div>
+    <div class="result-banner">
+      <span class="result-date" id="resDate">未確定</span>
+      <span class="result-extra" id="resExtra">-</span>
+    </div>
+  </section>
+
+  <div id="stage">
+    <canvas id="renderCanvas"></canvas>
+    <div id="roiContainer"></div>
+    <canvas id="overlayCanvas"></canvas>
+  </div>
+
+  <div class="threshold-bar">
+    <div class="bin-preview-box" id="binPreviewBox" title="左右ドラッグで閾値微調整">
+      <canvas id="binCanvas"></canvas>
+    </div>
+    <input type="range" id="threshSlider" min="1" max="254" value="128" style="flex-grow:1; height:18px;">
+    <span class="thresh-label" id="threshLabel">自動</span>
+    <button class="btn-icon" id="autoThreshBtn" style="height:24px; padding:1px 6px; font-size:0.7rem;" title="自動に戻す">自動</button>
+  </div>
+
+  <div class="control-row">
+    <div class="tool-group">
+      <button class="btn-icon primary" id="startCamBtn" title="カメラ開始">▶️</button>
+      <button class="btn-icon" id="stopCamBtn" disabled title="停止">⏹️</button>
+      <button class="btn-icon success" id="scanNowBtn" disabled title="今すぐスキャン">⚡</button>
+      <label class="btn-icon" title="静止画読込" style="margin:0;">📁
+        <input type="file" id="fileInput" accept="image/*" style="display:none;">
+      </label>
+      <button class="btn-icon" id="addRoiBtn" title="読み取り枠を追加">＋▢</button>
+      <button class="btn-icon primary" id="shareBtn" title="修正済み証跡画像を共有・保存">📤</button>
+    </div>
+    <div class="tool-group">
+      <button class="btn-icon" id="rotImgBtn" title="90度回転">🔄</button>
+      <button class="btn-icon" id="zoomInBtn" title="拡大">🔍＋</button>
+      <button class="btn-icon" id="zoomOutBtn" title="縮小">🔍－</button>
+      <button class="btn-icon" id="resetViewBtn" title="位置リセット">🎯</button>
+    </div>
+  </div>
+
+  <div class="status-bar" id="status">準備完了。▶️でカメラ開始、または📁で画像読込。</div>
+</main>
+
+<div id="helpOverlay">
+  <div class="help-header">
+    <h3 style="margin:0; font-size:1.1rem; color:#7ee787;">❓ 操作・ボタン説明ガイド</h3>
+    <button class="btn-icon primary" id="closeHelpBtn" style="padding:4px 12px; font-weight:bold;">閉じる ✕</button>
+  </div>
+
+  <div class="help-section">
+    <h4>【メイン・ファイル操作】</h4>
+    <div class="help-item"><span class="help-badge primary">▶️</span><span>カメラ起動（連続スキャン）</span></div>
+    <div class="help-item"><span class="help-badge">⏹️</span><span>カメラ停止（最終フレームを静止画保持）</span></div>
+    <div class="help-item"><span class="help-badge success">⚡</span><span>今すぐOCRスキャン実行（アクティブ枠のみ）</span></div>
+    <div class="help-item"><span class="help-badge">📁</span><span>保存された写真・静止画を読み込み</span></div>
+    <div class="help-item"><span class="help-badge">＋▢</span><span>読み取り枠（ROI）を追加</span></div>
+    <div class="help-item"><span class="help-badge primary">📤</span><span><strong>証跡共有・保存</strong>（画面の見た目そのままキャプチャ出力）</span></div>
+  </div>
+
+  <div class="help-section">
+    <h4>【手動修正の保護】</h4>
+    <div class="help-item"><span class="help-badge">入力</span><span>6文字欄を手で変更すると、そのROIは手動確定扱いになります。</span></div>
+    <div class="help-item"><span class="help-badge">保護</span><span>手動確定中は、OCR再スキャンで文字が勝手に戻りません。</span></div>
+    <div class="help-item"><span class="help-badge">解除</span><span>🗑️でアクティブROIの手動確定を解除し、再OCR可能にします。</span></div>
+  </div>
+
+  <div class="help-section">
+    <h4>【ジェスチャー操作】</h4>
+    <div class="help-item"><span class="help-badge">枠内</span><span>1本指で枠の移動。指を離すとアクティブ枠のみ自動スキャン。</span></div>
+    <div class="help-item"><span class="help-badge">枠つまみ</span><span>右下：サイズ変更 ／ 上丸：回転</span></div>
+    <div class="help-item"><span class="help-badge">背景</span><span>枠以外の背景を左右に1本指スワイプすると、アクティブ枠の二値化閾値を調整。</span></div>
+    <div class="help-item"><span class="help-badge">2本指</span><span>ピンチで拡大縮小、ドラッグで画像移動。</span></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="settingModal">
+  <div class="modal-content">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h3 style="margin:0; font-size:1.05rem;">⚙️ ラインコードマスター設定</h3>
+      <button class="btn-icon" id="closeModalBtn" style="height:28px;">✕</button>
+    </div>
+    <p style="font-size:0.75rem; color:var(--text-sub); margin:4px 0;">各行を直接打ち替えて編集できます。</p>
+    <div class="modal-body">
+      <table class="rule-table">
+        <thead><tr><th style="width:50px; text-align:center;">記号</th><th>正式ライン名称</th><th style="width:36px; text-align:center;">削</th></tr></thead>
+        <tbody id="ruleTableBody"></tbody>
+      </table>
+      <button id="addRowBtn" style="margin-top:6px; width:100%; padding:5px; background:#28313d; border:1px solid var(--border); color:#fff; border-radius:6px; cursor:pointer;">
+        ＋ 新しいラインを追加
+      </button>
+    </div>
+    <div style="display:flex; gap:6px;">
+      <button id="saveLocalBtn" class="btn-icon primary" style="flex:1; height:34px; font-size:0.85rem;">保存</button>
+      <button id="downloadJsonBtn" class="btn-icon" style="flex:1; height:34px; font-size:0.85rem;">JSON書出</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+(() => {
+  const DEFAULT_RULES = {
+    lines: {
+      "A": "Aライン", "B": "Bライン", "C": "Cライン", "D": "Dライン", "E": "Eライン",
+      "F": "Fライン", "G": "Gライン", "H": "Hライン", "I": "Iライン", "J": "Jライン",
+      "K": "Kライン", "L": "Lライン", "M": "Mライン", "N": "Nライン", "O": "Oライン",
+      "P": "Pライン", "Q": "Qライン", "R": "Rライン", "S": "Sライン", "T": "Tライン",
+      "U": "Uライン", "V": "Vライン", "W": "Wライン", "X": "Xライン", "Y": "Yライン", "Z": "Zライン"
+    }
+  };
+
+  let activeRules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+  let baseDecade = 2020;
+  let ocrWorker = null, stream = null, videoEl = null, scanTimer = null, isBusy = false;
+  let isPausedForHelp = false;
+  let view = { scale: 1.0, rot: 0, tx: 0, ty: 0 };
+  let imageSource = null;
+  let activeRoiIndex = 0;
+  let scanDebounceTimer = null;
+  let suppressInputEvents = false;
+
+  function createRoi(x = 0.22, y = 0.35, w = 0.56, h = 0.22, rot = 0) {
+    return {
+      x, y, w, h, rot,
+      code: "",
+      dateText: "",
+      lineText: "",
+      thresholdAuto: true,
+      thresholdValue: 128,
+      lastThresholdUsed: 128,
+      manualLocked: false
+    };
+  }
+
+  let rois = [createRoi()];
+
+  const baseYearSelect = document.getElementById('baseYearSelect');
+  const codeInputs = [0,1,2,3,4,5].map(i => document.getElementById(`c${i}`));
+  const resDate = document.getElementById('resDate');
+  const resExtra = document.getElementById('resExtra');
+  const clearCodeBtn = document.getElementById('clearCodeBtn');
+
+  const stage = document.getElementById('stage');
+  const renderCanvas = document.getElementById('renderCanvas');
+  const rctx = renderCanvas.getContext('2d');
+  const overlayCanvas = document.getElementById('overlayCanvas');
+  const octx = overlayCanvas.getContext('2d');
+  const roiContainer = document.getElementById('roiContainer');
+
+  const binCanvas = document.getElementById('binCanvas');
+  const bctx = binCanvas.getContext('2d');
+  const threshSlider = document.getElementById('threshSlider');
+  const threshLabel = document.getElementById('threshLabel');
+  const autoThreshBtn = document.getElementById('autoThreshBtn');
+
+  const startCamBtn = document.getElementById('startCamBtn');
+  const stopCamBtn = document.getElementById('stopCamBtn');
+  const scanNowBtn = document.getElementById('scanNowBtn');
+  const fileInput = document.getElementById('fileInput');
+  const addRoiBtn = document.getElementById('addRoiBtn');
+  const shareBtn = document.getElementById('shareBtn');
+
+  const rotImgBtn = document.getElementById('rotImgBtn');
+  const zoomInBtn = document.getElementById('zoomInBtn');
+  const zoomOutBtn = document.getElementById('zoomOutBtn');
+  const resetViewBtn = document.getElementById('resetViewBtn');
+  const statusEl = document.getElementById('status');
+
+  const helpOverlay = document.getElementById('helpOverlay');
+  const helpBtn = document.getElementById('helpBtn');
+  const closeHelpBtn = document.getElementById('closeHelpBtn');
+
+  const settingModal = document.getElementById('settingModal');
+  const openSettingBtn = document.getElementById('openSettingBtn');
+  const closeModalBtn = document.getElementById('closeModalBtn');
+  const ruleTableBody = document.getElementById('ruleTableBody');
+  const addRowBtn = document.getElementById('addRowBtn');
+  const saveLocalBtn = document.getElementById('saveLocalBtn');
+  const downloadJsonBtn = document.getElementById('downloadJsonBtn');
+
+  function init() {
+    initDecadeOptions();
+    loadRoisGeometryOnly();
+    syncRules();
+    setupEvents();
+    setupStagePointers();
+    updateCanvasDimensions();
+    renderRoisUi();
+    syncThresholdUiFromActiveRoi();
+    updateDecodeDisplay();
+  }
+
+  function initDecadeOptions() {
+    baseYearSelect.innerHTML = '';
+    for (let y = 1990; y <= 2060; y += 10) {
+      const opt = document.createElement('option');
+      opt.value = y; opt.textContent = `${y}年代`;
+      if (y === 2020) opt.selected = true;
+      baseYearSelect.appendChild(opt);
+    }
+  }
+
+  function normalizeRoi(saved) {
+    return {
+      x: Number(saved.x ?? 0.22),
+      y: Number(saved.y ?? 0.35),
+      w: Number(saved.w ?? 0.56),
+      h: Number(saved.h ?? 0.22),
+      rot: Number(saved.rot || 0),
+      code: "",
+      dateText: "",
+      lineText: "",
+      thresholdAuto: saved.thresholdAuto !== undefined ? !!saved.thresholdAuto : true,
+      thresholdValue: Number(saved.thresholdValue || 128),
+      lastThresholdUsed: Number(saved.lastThresholdUsed || saved.thresholdValue || 128),
+      manualLocked: false
+    };
+  }
+
+  function loadRoisGeometryOnly() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('fixed_ocr_rois_geo'));
+      if (Array.isArray(saved) && saved.length > 0) {
+        rois = saved.map(normalizeRoi);
+      }
+    } catch(_) {}
+  }
+
+  function saveRoisGeometry() {
+    const geo = rois.map(r => ({
+      x: r.x, y: r.y, w: r.w, h: r.h, rot: r.rot,
+      thresholdAuto: !!r.thresholdAuto,
+      thresholdValue: Number(r.thresholdValue || 128),
+      lastThresholdUsed: Number(r.lastThresholdUsed || r.thresholdValue || 128)
+    }));
+    localStorage.setItem('fixed_ocr_rois_geo', JSON.stringify(geo));
+  }
+
+  function getActiveRoi() {
+    if (!rois.length) {
+      rois.push(createRoi());
+      activeRoiIndex = 0;
+    }
+    if (activeRoiIndex < 0) activeRoiIndex = 0;
+    if (activeRoiIndex >= rois.length) activeRoiIndex = rois.length - 1;
+    return rois[activeRoiIndex];
+  }
+
+  function syncInputLockStyle() {
+    const r = getActiveRoi();
+    codeInputs.forEach(inp => inp.classList.toggle('manual-locked', !!r.manualLocked));
+  }
+
+  function syncThresholdUiFromActiveRoi() {
+    const r = getActiveRoi();
+    const val = Number(r.thresholdValue || r.lastThresholdUsed || 128);
+    threshSlider.value = val;
+    threshLabel.textContent = r.thresholdAuto ? `自動 (${Number(r.lastThresholdUsed || val)})` : `手動 (${val})`;
+    updateBinPreview();
+  }
+
+  async function syncRules() {
+    const local = localStorage.getItem('code_rules_custom');
+    if (local) {
+      try {
+        const parsed = JSON.parse(local);
+        if (parsed?.lines && Object.keys(parsed.lines).length > 0) {
+          activeRules = parsed;
+          updateDecodeDisplay();
+          return;
+        }
+      } catch(_) {}
+    }
+    activeRules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+    updateDecodeDisplay();
+  }
+
+  function decodeCode(codeStr) {
+    const c = (codeStr || '').toUpperCase();
+    if (!c || c.length < 3) return null;
+
+    const yD = c[0], mC = c[1], dC = c[2];
+    if (!/^[0-9]$/.test(yD)) return { valid: false, err: "年(1桁目)異常" };
+
+    const month = mC.charCodeAt(0) - 64;
+    if (month < 1 || month > 12) return { valid: false, err: "月(2桁目)異常" };
+
+    let day = NaN;
+    if (/^[1-9]$/.test(dC)) day = Number(dC);
+    else if (/^[A-V]$/.test(dC)) day = dC.charCodeAt(0) - 55;
+    if (isNaN(day) || day < 1 || day > 31) return { valid: false, err: "日(3桁目)異常" };
+
+    const fullYear = baseDecade + Number(yD);
+    const date = new Date(fullYear, month - 1, day);
+    if (date.getFullYear() !== fullYear || date.getMonth() !== month - 1 || date.getDate() !== day) {
+      return { valid: false, err: "実在しない日付" };
+    }
+
+    let dateText = `${fullYear}/${String(month).padStart(2,'0')}/${String(day).padStart(2,'0')}`;
+    let timeText = "", lineText = "";
+
+    if (c.length >= 5) {
+      const h = c[3].charCodeAt(0) - 65;
+      const min = c[4].charCodeAt(0) - 65;
+      if (h >= 0 && h <= 23 && min >= 0 && min <= 5) {
+        timeText = `${String(h).padStart(2,'0')}:${String(min * 10).padStart(2,'0')}`;
+      } else {
+        return { valid: false, err: "時刻異常" };
+      }
+    }
+
+    if (c.length >= 6) {
+      const lC = c[5];
+      const lineName = activeRules.lines?.[lC] || `未登録(${lC})`;
+      lineText = `${lC}: ${lineName}`;
+    }
+
+    return { valid: true, fullYear, month, day, dateText, timeText, lineText, raw: c };
+  }
+
+  function getCurrentInputCode() {
+    return codeInputs.map(i => i.value.toUpperCase()).join('');
+  }
+
+  function setCodeToInputs(code, options = {}) {
+    const s = String(code || '').toUpperCase();
+    suppressInputEvents = true;
+    for (let i = 0; i < 6; i++) codeInputs[i].value = s[i] || '';
+    suppressInputEvents = false;
+    updateDecodeDisplay({ updateRoi: options.updateRoi !== false });
+    syncInputLockStyle();
+  }
+
+  function applyManualInputToActiveRoi() {
+    const r = getActiveRoi();
+    const code = getCurrentInputCode();
+    r.manualLocked = true;
+    r.code = code;
+    const d = decodeCode(code);
+    if (d && d.valid) {
+      r.dateText = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
+      r.lineText = d.lineText;
+    } else {
+      r.dateText = "";
+      r.lineText = "";
+    }
+    syncInputLockStyle();
+    drawOverlay();
+  }
+
+  function clearActiveRoiResult() {
+    const r = getActiveRoi();
+    r.code = "";
+    r.dateText = "";
+    r.lineText = "";
+    r.manualLocked = false;
+    suppressInputEvents = true;
+    for (let i = 0; i < 6; i++) codeInputs[i].value = "";
+    suppressInputEvents = false;
+    updateDecodeDisplay({ updateRoi: false });
+    syncInputLockStyle();
+    renderRoisUi();
+    drawOverlay();
+  }
+
+  function updateDecodeDisplay(options = {}) {
+    const updateRoi = options.updateRoi !== false;
+    const code = getCurrentInputCode();
+    const d = decodeCode(code);
+
+    if (!d) {
+      resDate.textContent = "未確定";
+      resDate.className = "result-date";
+      resExtra.textContent = "-";
+      return;
+    }
+
+    if (!d.valid) {
+      resDate.textContent = "無効コード";
+      resDate.className = "result-date result-warn";
+      resExtra.textContent = d.err || "形式エラー";
+      return;
+    }
+
+    resDate.className = "result-date";
+    resDate.textContent = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
+    resExtra.textContent = d.lineText || "";
+
+    if (updateRoi) {
+      const r = getActiveRoi();
+      r.code = code;
+      r.dateText = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
+      r.lineText = d.lineText;
+      drawOverlay();
+    }
+  }
+
+  function getSourceDimensions() {
+    const src = stream ? videoEl : imageSource;
+    if (!src) return { w: 1, h: 1 };
+    if (src instanceof HTMLVideoElement) return { w: src.videoWidth || 1, h: src.videoHeight || 1 };
+    return { w: src.width || src.naturalWidth || 1, h: src.height || 1 };
+  }
+
+  function updateCanvasDimensions() {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    [renderCanvas, overlayCanvas].forEach(c => {
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(h * dpr);
+      c.style.width = w + 'px';
+      c.style.height = h + 'px';
+    });
+    rctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function renderStage() {
+    if (isPausedForHelp) return;
+    const sw = stage.clientWidth, sh = stage.clientHeight;
+    rctx.clearRect(0, 0, sw, sh);
+    const src = stream ? videoEl : imageSource;
+
+    if (src) {
+      const { w: vw, h: vh } = getSourceDimensions();
+      const baseScale = Math.min(sw / vw, sh / vh);
+      rctx.save();
+      rctx.translate(sw / 2 + view.tx, sh / 2 + view.ty);
+      rctx.rotate((view.rot * Math.PI) / 180);
+      rctx.scale(view.scale * baseScale, view.scale * baseScale);
+      rctx.drawImage(src, -vw / 2, -vh / 2, vw, vh);
+      rctx.restore();
+    }
+
+    drawOverlay();
+    if (stream && !isPausedForHelp) requestAnimationFrame(renderStage);
+  }
+
+  function renderRoisUi() {
+    roiContainer.innerHTML = '';
+    const sw = stage.clientWidth, sh = stage.clientHeight;
+
+    rois.forEach((r, idx) => {
+      const box = document.createElement('div');
+      box.className = `roi-box ${idx === activeRoiIndex ? 'active' : ''} ${r.manualLocked ? 'manual' : ''}`;
+      box.style.left = (r.x * sw) + 'px';
+      box.style.top = (r.y * sh) + 'px';
+      box.style.width = (r.w * sw) + 'px';
+      box.style.height = (r.h * sh) + 'px';
+      box.style.transform = `rotate(${r.rot}deg)`;
+
+      if (rois.length > 1) {
+        const del = document.createElement('div');
+        del.className = 'roi-del-btn'; del.textContent = '✕';
+        del.onclick = (e) => { e.stopPropagation(); deleteRoi(idx); };
+        box.appendChild(del);
+      }
+
+      const rotH = document.createElement('div'); rotH.className = 'roi-handle-rot'; box.appendChild(rotH);
+      const resH = document.createElement('div'); resH.className = 'roi-handle-resize'; box.appendChild(resH);
+
+      box.addEventListener('pointerdown', (e) => onRoiPointerDown(e, idx, 'drag'));
+      rotH.addEventListener('pointerdown', (e) => onRoiPointerDown(e, idx, 'rotate'));
+      resH.addEventListener('pointerdown', (e) => onRoiPointerDown(e, idx, 'resize'));
+      box.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectRoi(idx);
+      });
+
+      roiContainer.appendChild(box);
+    });
+
+    syncInputLockStyle();
+    drawOverlay();
+    syncThresholdUiFromActiveRoi();
+  }
+
+  function selectRoi(idx) {
+    activeRoiIndex = idx;
+    renderRoisUi();
+    if (rois[idx]?.code) setCodeToInputs(rois[idx].code);
+    else setCodeToInputs('');
+    syncThresholdUiFromActiveRoi();
+    syncInputLockStyle();
+  }
+
+  function deleteRoi(idx) {
+    rois.splice(idx, 1);
+    if (!rois.length) rois.push(createRoi());
+    if (activeRoiIndex >= rois.length) activeRoiIndex = rois.length - 1;
+    saveRoisGeometry();
+    renderRoisUi();
+    if (rois[activeRoiIndex]?.code) setCodeToInputs(rois[activeRoiIndex].code);
+    else setCodeToInputs('');
+  }
+
+  let pAction = null;
+
+  function onRoiPointerDown(e, idx, mode) {
+    if (isPausedForHelp) return;
+    e.stopPropagation(); e.preventDefault();
+    activeRoiIndex = idx;
+
+    const r = rois[idx];
+    const sw = stage.clientWidth, sh = stage.clientHeight;
+    const cx = (r.x + r.w / 2) * sw, cy = (r.y + r.h / 2) * sh;
+
+    pAction = {
+      idx, mode,
+      startX: e.clientX, startY: e.clientY,
+      roi: { ...r },
+      cx, cy,
+      initAngle: Math.atan2(e.clientY - (stage.getBoundingClientRect().top + cy), e.clientX - (stage.getBoundingClientRect().left + cx)) * 180 / Math.PI - r.rot
+    };
+
+    window.addEventListener('pointermove', onRoiPointerMove);
+    window.addEventListener('pointerup', onRoiPointerUp);
+    renderRoisUi();
+    if (r.code) setCodeToInputs(r.code);
+    else setCodeToInputs('');
+    syncThresholdUiFromActiveRoi();
+  }
+
+  function onRoiPointerMove(e) {
+    if (!pAction) return;
+    const sw = stage.clientWidth, sh = stage.clientHeight;
+    const r = rois[pAction.idx];
+
+    if (pAction.mode === 'drag') {
+      const dx = (e.clientX - pAction.startX) / sw;
+      const dy = (e.clientY - pAction.startY) / sh;
+      r.x = Math.max(0, Math.min(1 - r.w, pAction.roi.x + dx));
+      r.y = Math.max(0, Math.min(1 - r.h, pAction.roi.y + dy));
+    } else if (pAction.mode === 'resize') {
+      const dx = (e.clientX - pAction.startX) / sw;
+      const dy = (e.clientY - pAction.startY) / sh;
+      r.w = Math.max(0.1, Math.min(0.95 - r.x, pAction.roi.w + dx));
+      r.h = Math.max(0.06, Math.min(0.95 - r.y, pAction.roi.h + dy));
+    } else if (pAction.mode === 'rotate') {
+      const stageRect = stage.getBoundingClientRect();
+      const currentAngle = Math.atan2(e.clientY - (stageRect.top + pAction.cy), e.clientX - (stageRect.left + pAction.cx)) * 180 / Math.PI;
+      let rot = Math.round(currentAngle - pAction.initAngle);
+      while (rot < 0) rot += 360;
+      r.rot = rot % 360;
+    }
+    renderRoisUi();
+  }
+
+  function onRoiPointerUp() {
+    if (!pAction) return;
+    pAction = null;
+    saveRoisGeometry();
+    window.removeEventListener('pointermove', onRoiPointerMove);
+    window.removeEventListener('pointerup', onRoiPointerUp);
+    updateBinPreview();
+    triggerAutoScan();
+  }
+
+  function triggerAutoScan() {
+    if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
+    scanDebounceTimer = setTimeout(() => {
+      if (imageSource || stream) scanActiveRoi();
+    }, 200);
+  }
+
+  function drawOverlay() {
+    const sw = stage.clientWidth, sh = stage.clientHeight;
+    octx.clearRect(0, 0, sw, sh);
+
+    rois.forEach((r, idx) => {
+      if (!r.code) return;
+      const cx = (r.x + r.w / 2) * sw, cy = (r.y + r.h / 2) * sh;
+
+      octx.save();
+      octx.translate(cx, cy);
+      octx.rotate((r.rot * Math.PI) / 180);
+
+      const rw = r.w * sw, rh = r.h * sh;
+      octx.fillStyle = r.manualLocked ? 'rgba(255, 211, 78, 0.94)' : (idx === activeRoiIndex ? 'rgba(35, 134, 54, 0.92)' : 'rgba(28, 33, 40, 0.9)');
+      octx.strokeStyle = r.manualLocked ? '#ffd34e' : (idx === activeRoiIndex ? '#32d583' : '#556270');
+      octx.lineWidth = 1.5;
+
+      const labelH = 22, labelW = Math.max(130, rw);
+      octx.fillRect(-labelW / 2, rh / 2 + 3, labelW, labelH);
+      octx.strokeRect(-labelW / 2, rh / 2 + 3, labelW, labelH);
+
+      octx.fillStyle = r.manualLocked ? '#111' : '#fff';
+      octx.font = 'bold 11px system-ui';
+      octx.textAlign = 'center';
+      octx.textBaseline = 'middle';
+      const prefix = r.manualLocked ? '手動 ' : '';
+      octx.fillText(`${prefix}${r.code}  ${r.dateText || ''}`, 0, rh / 2 + 3 + labelH / 2);
+      octx.restore();
+    });
+  }
+
+  const activePointers = new Map();
+  let pinchStartDist = 0;
+  let pinchStartScale = 1.0;
+  let pinchStartCenter = { x: 0, y: 0 };
+  let viewStartT = { tx: 0, ty: 0 };
+  let bgSwipeAction = null;
+
+  function setupStagePointers() {
+    stage.addEventListener('pointerdown', (e) => {
+      if (isPausedForHelp) return;
+      if (e.target.closest('.roi-box')) return;
+
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 1) {
+        const r = getActiveRoi();
+        bgSwipeAction = {
+          startX: e.clientX,
+          initThresh: Number(r.thresholdValue || r.lastThresholdUsed || 128)
+        };
+      } else if (activePointers.size === 2) {
+        bgSwipeAction = null;
+        const pts = Array.from(activePointers.values());
+        pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        pinchStartScale = view.scale;
+        pinchStartCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        viewStartT = { tx: view.tx, ty: view.ty };
+      }
+    });
+
+    stage.addEventListener('pointermove', (e) => {
+      if (isPausedForHelp || !activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 1 && bgSwipeAction) {
+        const dx = e.clientX - bgSwipeAction.startX;
+        const r = getActiveRoi();
+        r.thresholdAuto = false;
+        r.thresholdValue = Math.max(1, Math.min(254, Math.round(bgSwipeAction.initThresh + dx * 0.75)));
+        r.lastThresholdUsed = r.thresholdValue;
+        threshSlider.value = r.thresholdValue;
+        threshLabel.textContent = `手動 (${r.thresholdValue})`;
+        updateBinPreview();
+      } else if (activePointers.size === 2) {
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (pinchStartDist > 0) view.scale = Math.max(0.4, Math.min(4.0, pinchStartScale * (dist / pinchStartDist)));
+
+        const curCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        view.tx = viewStartT.tx + (curCenter.x - pinchStartCenter.x);
+        view.ty = viewStartT.ty + (curCenter.y - pinchStartCenter.y);
+        renderStage();
+      }
+    });
+
+    const endPointer = (e) => {
+      activePointers.delete(e.pointerId);
+      if (bgSwipeAction && activePointers.size === 0) {
+        bgSwipeAction = null;
+        saveRoisGeometry();
+        triggerAutoScan();
+      }
+      if (activePointers.size < 2) pinchStartDist = 0;
+    };
+
+    stage.addEventListener('pointerup', endPointer);
+    stage.addEventListener('pointercancel', endPointer);
+  }
+
+  function cropAlignedRoi(roi) {
+    const src = stream ? videoEl : imageSource;
+    if (!src) return document.createElement('canvas');
+
+    const { w: vw, h: vh } = getSourceDimensions();
+    const sw = stage.clientWidth, sh = stage.clientHeight;
+    const baseScale = Math.min(sw / vw, sh / vh);
+
+    const cropW = Math.round(roi.w * sw);
+    const cropH = Math.round(roi.h * sh);
+    const cvs = document.createElement('canvas');
+    cvs.width = Math.max(10, cropW); cvs.height = Math.max(10, cropH);
+    const ctx = cvs.getContext('2d');
+
+    ctx.save();
+    ctx.translate(cropW / 2, cropH / 2);
+    ctx.rotate((-roi.rot * Math.PI) / 180);
+    ctx.translate(-(roi.x + roi.w / 2) * sw, -(roi.y + roi.h / 2) * sh);
+    ctx.translate(sw / 2 + view.tx, sh / 2 + view.ty);
+    ctx.rotate((view.rot * Math.PI) / 180);
+    ctx.scale(view.scale * baseScale, view.scale * baseScale);
+    ctx.drawImage(src, -vw / 2, -vh / 2, vw, vh);
+    ctx.restore();
+
+    return cvs;
+  }
+
+  function binarizeCanvas(srcCanvas, roi = getActiveRoi(), updateUi = true) {
+    const w = srcCanvas.width, h = srcCanvas.height;
+    const out = document.createElement('canvas');
+    out.width = w; out.height = h;
+    const ctx = out.getContext('2d');
+    ctx.drawImage(srcCanvas, 0, 0);
+
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    const gray = new Uint8Array(w * h);
+    const hist = new Int32Array(256);
+
+    for (let i = 0; i < data.length; i += 4) {
+      const g = Math.round(data[i] * 0.299 + data[i+1] * 0.587 + data[i+2] * 0.114);
+      gray[i / 4] = g;
+      hist[g]++;
+    }
+
+    let thresh = Number(roi.thresholdValue || 128);
+
+    if (roi.thresholdAuto) {
+      let total = w * h, sum = 0;
+      for (let t = 0; t < 256; t++) sum += t * hist[t];
+      let sumB = 0, wB = 0, wF = 0, maxVar = 0;
+      for (let t = 0; t < 256; t++) {
+        wB += hist[t]; if (wB === 0) continue;
+        wF = total - wB; if (wF === 0) break;
+        sumB += t * hist[t];
+        const mB = sumB / wB;
+        const mF = (sum - sumB) / wF;
+        const vBetween = wB * wF * (mB - mF) * (mB - mF);
+        if (vBetween > maxVar) { maxVar = vBetween; thresh = t; }
+      }
+      roi.lastThresholdUsed = thresh;
+      if (updateUi && roi === getActiveRoi()) {
+        threshLabel.textContent = `自動 (${thresh})`;
+        threshSlider.value = thresh;
+      }
+    } else {
+      thresh = Number(roi.thresholdValue || 128);
+      roi.lastThresholdUsed = thresh;
+      if (updateUi && roi === getActiveRoi()) {
+        threshLabel.textContent = `手動 (${thresh})`;
+        threshSlider.value = thresh;
+      }
+    }
+
+    for (let i = 0; i < gray.length; i++) {
+      const val = gray[i] >= thresh ? 255 : 0;
+      const idx = i * 4;
+      data[idx] = data[idx+1] = data[idx+2] = val;
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+    return { canvas: out, thresholdUsed: thresh };
+  }
+
+  function updateBinPreview() {
+    const src = stream ? videoEl : imageSource;
+    if (!src || !rois[activeRoiIndex]) return;
+    const aligned = cropAlignedRoi(rois[activeRoiIndex]);
+    const { canvas: bin } = binarizeCanvas(aligned, rois[activeRoiIndex], true);
+    binCanvas.width = bin.width;
+    binCanvas.height = bin.height;
+    bctx.drawImage(bin, 0, 0);
+  }
+
+  async function ensureOcrWorker() {
+    if (ocrWorker) return;
+    statusEl.textContent = "OCRエンジン準備中…";
+    ocrWorker = await Tesseract.createWorker('eng', 1);
+    await ocrWorker.setParameters({
+      tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+      preserve_interword_spaces: '1'
+    });
+  }
+
+  function normalizeOcrText(text) {
+    let raw = (text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (raw.length > 6) raw = raw.slice(0, 6);
+    if (raw.length >= 2 && raw[1] === '1') raw = raw[0] + 'I' + raw.slice(2);
+    return raw;
+  }
+
+  function updateRoiFromOcrResult(roi, raw, decoded) {
+    if (roi.manualLocked) {
+      statusEl.textContent = `手動確定中のためOCR結果(${raw || '空'})では上書きしません`;
+      return;
+    }
+
+    if (decoded && decoded.valid) {
+      roi.code = raw;
+      roi.dateText = decoded.dateText + (decoded.timeText ? ` ${decoded.timeText}` : "");
+      roi.lineText = decoded.lineText;
+      setCodeToInputs(raw);
+    } else {
+      clearActiveRoiResult();
+    }
+  }
+
+  async function scanActiveRoi() {
+    const src = stream ? videoEl : imageSource;
+    if (isBusy || !src || isPausedForHelp || !rois[activeRoiIndex]) return;
+    isBusy = true;
+
+    try {
+      await ensureOcrWorker();
+      statusEl.textContent = `解析中…（枠${activeRoiIndex + 1}）`;
+
+      const roi = getActiveRoi();
+      const aligned = cropAlignedRoi(roi);
+      const { canvas: bin } = binarizeCanvas(aligned, roi, true);
+
+      const { data: { text } } = await ocrWorker.recognize(bin);
+      const raw = normalizeOcrText(text);
+      const d = decodeCode(raw);
+
+      updateRoiFromOcrResult(roi, raw, d);
+
+      drawOverlay();
+      renderRoisUi();
+      updateBinPreview();
+      saveRoisGeometry();
+
+      const allValid = rois.length > 0 && rois.every(r => r.code && r.dateText);
+      if (allValid && stream) {
+        freezeCameraToStatic();
+        stopCamera();
+        statusEl.textContent = "✅ 全枠認識成功（静止画保持）";
+        return;
+      }
+
+      if (roi.manualLocked) {
+        statusEl.textContent = `手動確定保持中（枠${activeRoiIndex + 1}）`;
+      } else {
+        statusEl.textContent = d && d.valid ? `解析完了（枠${activeRoiIndex + 1}）` : `未読取（枠${activeRoiIndex + 1}）`;
+      }
+    } catch(e) {
+      statusEl.textContent = "OCRエラー: " + (e.message || e);
+    } finally {
+      isBusy = false;
+    }
+  }
+
+  const scanAllRois = scanActiveRoi;
+
+  function freezeCameraToStatic() {
+    if (!videoEl || !videoEl.videoWidth) return;
+    const freezeCanvas = document.createElement('canvas');
+    freezeCanvas.width = videoEl.videoWidth;
+    freezeCanvas.height = videoEl.videoHeight;
+    freezeCanvas.getContext('2d').drawImage(videoEl, 0, 0);
+    imageSource = freezeCanvas;
+  }
+
+  async function startCamera() {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("HTTPSが必要です");
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false
+      });
+      videoEl = document.createElement('video');
+      videoEl.autoplay = true; videoEl.muted = true; videoEl.playsInline = true;
+      videoEl.srcObject = stream;
+      await videoEl.play();
+
+      updateCanvasDimensions();
+      renderStage();
+
+      startCamBtn.disabled = true;
+      stopCamBtn.disabled = false;
+      scanNowBtn.disabled = false;
+      statusEl.textContent = "カメラ起動中（アクティブ枠を1.5秒間隔でスキャン）";
+
+      if (scanTimer) clearInterval(scanTimer);
+      scanTimer = setInterval(() => { if (!isPausedForHelp) scanActiveRoi(); }, 1500);
+    } catch(err) {
+      statusEl.textContent = "カメラ開始失敗: " + (err.message || err);
+      stopCamera();
+    }
+  }
+
+  function stopCamera() {
+    if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
+    if (stream) {
+      freezeCameraToStatic();
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+    }
+    startCamBtn.disabled = false;
+    stopCamBtn.disabled = true;
+    scanNowBtn.disabled = false;
+    renderStage();
+    statusEl.textContent = "カメラ停止中";
+  }
+
+  async function shareProof() {
+    try {
+      const sw = stage.clientWidth, sh = stage.clientHeight;
+      const proof = document.createElement('canvas');
+      proof.width = sw; proof.height = sh;
+      const pctx = proof.getContext('2d');
+
+      pctx.drawImage(renderCanvas, 0, 0, sw, sh);
+      pctx.drawImage(overlayCanvas, 0, 0, sw, sh);
+
+      rois.forEach((r) => {
+        const cx = (r.x + r.w / 2) * sw, cy = (r.y + r.h / 2) * sh;
+        pctx.save();
+        pctx.translate(cx, cy);
+        pctx.rotate((r.rot * Math.PI) / 180);
+        pctx.strokeStyle = r.manualLocked ? '#ffd34e' : '#32d583';
+        pctx.lineWidth = 2.5;
+        pctx.strokeRect(-(r.w * sw) / 2, -(r.h * sh) / 2, r.w * sw, r.h * sh);
+        pctx.restore();
+      });
+
+      const blob = await new Promise(res => proof.toBlob(res, 'image/png'));
+      const file = new File([blob], `ocr_proof_${Date.now()}.png`, { type: 'image/png' });
+
+      let textReport = "【印字コード読み取り証跡】\n";
+      rois.forEach((r, idx) => {
+        const m = r.manualLocked ? "手動" : "OCR";
+        textReport += `枠${idx+1}(${m}): ${r.code || '(未確定)'} → ${r.dateText || ''} [${r.lineText || ''}]\n`;
+      });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: '印字コードOCR証跡', text: textReport, files: [file] });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = file.name;
+        a.click();
+        URL.revokeObjectURL(url);
+        navigator.clipboard?.writeText(textReport);
+        alert("証跡画像を保存し、解読結果テキストをクリップボードにコピーしました。");
+      }
+    } catch(err) {
+      if (err.name !== 'AbortError') alert("共有エラー: " + err.message);
+    }
+  }
+
+  function openHelp() {
+    isPausedForHelp = true;
+    if (scanTimer) clearInterval(scanTimer);
+    helpOverlay.style.display = 'flex';
+  }
+
+  function closeHelp() {
+    helpOverlay.style.display = 'none';
+    isPausedForHelp = false;
+    if (stream) {
+      if (scanTimer) clearInterval(scanTimer);
+      scanTimer = setInterval(() => { if (!isPausedForHelp) scanActiveRoi(); }, 1500);
+      renderStage();
+    }
+  }
+
+  function openRuleModal() {
+    ruleTableBody.innerHTML = '';
+    const lines = activeRules.lines || DEFAULT_RULES.lines;
+    Object.keys(lines).forEach(k => addRuleRow(k, lines[k]));
+    settingModal.style.display = 'flex';
+  }
+
+  function addRuleRow(key = '', name = '') {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><input class="rule-k" maxlength="1" value="${key.toUpperCase()}" style="text-align:center;"></td>
+      <td><input class="rule-v" value="${name}"></td>
+      <td style="text-align:center;"><button class="btn-icon del-row-btn" style="height:26px; width:26px; padding:0; background:#f85149;">🗑️</button></td>
+    `;
+    tr.querySelector('.del-row-btn').onclick = () => tr.remove();
+    ruleTableBody.appendChild(tr);
+  }
+
+  function gatherModalRules() {
+    const lines = {};
+    ruleTableBody.querySelectorAll('tr').forEach(tr => {
+      const k = tr.querySelector('.rule-k').value.trim().toUpperCase();
+      const v = tr.querySelector('.rule-v').value.trim();
+      if (k) lines[k] = v || `ライン ${k}`;
+    });
+    return { lines };
+  }
+
+  function setupEvents() {
+    codeInputs.forEach((inp, idx) => {
+      inp.addEventListener('input', () => {
+        if (suppressInputEvents) return;
+        inp.value = inp.value.toUpperCase().replace(/[^0-9A-Z]/g, '');
+        if (inp.value && idx < 5) codeInputs[idx + 1].focus();
+        applyManualInputToActiveRoi();
+        updateDecodeDisplay({ updateRoi: true });
+        renderRoisUi();
+      });
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && !inp.value && idx > 0) codeInputs[idx - 1].focus();
+      });
+      inp.addEventListener('focus', () => inp.select());
+    });
+
+    baseYearSelect.addEventListener('change', (e) => {
+      baseDecade = Number(e.target.value);
+      updateDecodeDisplay();
+    });
+
+    clearCodeBtn.addEventListener('click', () => {
+      clearActiveRoiResult();
+    });
+
+    startCamBtn.addEventListener('click', startCamera);
+    stopCamBtn.addEventListener('click', stopCamera);
+    scanNowBtn.addEventListener('click', scanActiveRoi);
+
+    fileInput.addEventListener('change', (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      stopCamera();
+
+      rois.forEach(r => {
+        r.code = "";
+        r.dateText = "";
+        r.lineText = "";
+        r.manualLocked = false;
+      });
+      setCodeToInputs('');
+
+      const img = new Image();
+      img.onload = () => {
+        imageSource = img;
+        view = { scale: 1.0, rot: 0, tx: 0, ty: 0 };
+        updateCanvasDimensions();
+        renderStage();
+        updateBinPreview();
+        scanNowBtn.disabled = false;
+        statusEl.textContent = "静止画読込完了。アクティブ枠を自動解析中…";
+        triggerAutoScan();
+      };
+      img.src = URL.createObjectURL(f);
+    });
+
+    addRoiBtn.addEventListener('click', () => {
+      const base = getActiveRoi();
+      const nr = createRoi(0.25, 0.25, 0.5, 0.2, 0);
+      nr.thresholdAuto = base.thresholdAuto;
+      nr.thresholdValue = base.thresholdValue;
+      nr.lastThresholdUsed = base.lastThresholdUsed;
+      rois.push(nr);
+      activeRoiIndex = rois.length - 1;
+      saveRoisGeometry();
+      renderRoisUi();
+      setCodeToInputs('');
+      triggerAutoScan();
+    });
+
+    shareBtn.addEventListener('click', shareProof);
+
+    rotImgBtn.addEventListener('click', () => {
+      view.rot = (view.rot + 90) % 360;
+      renderStage();
+      updateBinPreview();
+      triggerAutoScan();
+    });
+
+    zoomInBtn.addEventListener('click', () => {
+      view.scale = Math.min(4.0, view.scale + 0.15);
+      renderStage();
+      updateBinPreview();
+    });
+
+    zoomOutBtn.addEventListener('click', () => {
+      view.scale = Math.max(0.4, view.scale - 0.15);
+      renderStage();
+      updateBinPreview();
+    });
+
+    resetViewBtn.addEventListener('click', () => {
+      view = { scale: 1.0, rot: 0, tx: 0, ty: 0 };
+      renderStage();
+      updateBinPreview();
+      triggerAutoScan();
+    });
+
+    threshSlider.addEventListener('input', (e) => {
+      const r = getActiveRoi();
+      r.thresholdAuto = false;
+      r.thresholdValue = Number(e.target.value);
+      r.lastThresholdUsed = r.thresholdValue;
+      threshLabel.textContent = `手動 (${r.thresholdValue})`;
+      saveRoisGeometry();
+      updateBinPreview();
+    });
+
+    threshSlider.addEventListener('change', () => triggerAutoScan());
+
+    autoThreshBtn.addEventListener('click', () => {
+      const r = getActiveRoi();
+      r.thresholdAuto = true;
+      saveRoisGeometry();
+      updateBinPreview();
+      triggerAutoScan();
+    });
+
+    helpBtn.addEventListener('click', openHelp);
+    closeHelpBtn.addEventListener('click', closeHelp);
+
+    openSettingBtn.addEventListener('click', openRuleModal);
+    closeModalBtn.addEventListener('click', () => settingModal.style.display = 'none');
+    addRowBtn.addEventListener('click', () => addRuleRow());
+
+    saveLocalBtn.addEventListener('click', () => {
+      activeRules = gatherModalRules();
+      localStorage.setItem('code_rules_custom', JSON.stringify(activeRules));
+      settingModal.style.display = 'none';
+      updateDecodeDisplay();
+      alert("ラインマスター設定を保存しました。");
+    });
+
+    downloadJsonBtn.addEventListener('click', () => {
+      const rules = gatherModalRules();
+      const blob = new Blob([JSON.stringify(rules, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'code_rules.json';
+      a.click();
+    });
+
+    window.addEventListener('resize', () => {
+      updateCanvasDimensions();
+      renderRoisUi();
+      renderStage();
+    });
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
       color-scheme: dark;
       --bg: #121519; --card-bg: #1c2128; --border: #384250;
       --text: #f0f3f6; --text-sub: #9eaab8;
