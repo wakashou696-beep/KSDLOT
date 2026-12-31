@@ -21,40 +21,36 @@
     }
     main {
       display: flex; flex-direction: column; width: 100%; height: 100%;
-      max-width: 960px; margin: 0 auto; padding: 6px 8px; gap: 6px;
+      max-width: 960px; margin: 0 auto; padding: 4px 8px; gap: 4px;
     }
 
-    /* 上部：デコード結果＆6マス入力パネル */
+    /* 1. デコード結果＆手動入力パネル */
     .decode-panel {
-      background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px;
-      padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0;
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 5px 8px; display: flex; flex-direction: column; gap: 3px; flex-shrink: 0;
     }
-    .panel-header {
-      display: flex; justify-content: space-between; align-items: center; gap: 4px;
-    }
+    .panel-header { display: flex; justify-content: space-between; align-items: center; }
     .header-left { display: flex; align-items: center; gap: 6px; }
     .header-left select {
       background: #28313d; color: #fff; border: 1px solid var(--border);
-      border-radius: 6px; padding: 3px 6px; font-size: 0.8rem;
+      border-radius: 6px; padding: 2px 6px; font-size: 0.8rem;
     }
     .header-actions { display: flex; gap: 4px; }
     .btn-icon {
       border: 1px solid var(--border); border-radius: 6px; background: #28313d;
-      color: #fff; padding: 4px 8px; font-size: 0.95rem; cursor: pointer;
+      color: #fff; padding: 3px 6px; font-size: 0.95rem; cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
-      min-width: 32px; height: 32px;
+      min-width: 32px; height: 30px;
     }
     .btn-icon:disabled { opacity: 0.35; cursor: not-allowed; }
     .btn-icon.primary { background: var(--accent); border-color: #388bfd; }
     .btn-icon.success { background: var(--primary); border-color: #2ea043; }
 
-    .inputs-grid {
-      display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px;
-    }
+    .inputs-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
     .input-col { display: flex; flex-direction: column; align-items: center; }
-    .input-col label { font-size: 0.65rem; color: var(--text-sub); margin-bottom: 1px; }
+    .input-col label { font-size: 0.62rem; color: var(--text-sub); margin-bottom: 1px; }
     .code-box {
-      width: 100%; height: 38px; font-size: 1.25rem; font-weight: bold; text-align: center;
+      width: 100%; height: 34px; font-size: 1.15rem; font-weight: bold; text-align: center;
       background: #272f3a; border: 2px solid #485464; border-radius: 6px; color: #fff;
       text-transform: uppercase; padding: 0;
     }
@@ -62,23 +58,23 @@
 
     .result-banner {
       display: flex; justify-content: space-between; align-items: center;
-      background: #161b22; border: 1px solid #30363d; border-radius: 6px;
-      padding: 4px 8px; min-height: 26px;
+      background: #161b22; border: 1px solid #30363d; border-radius: 5px;
+      padding: 3px 8px; min-height: 24px;
     }
-    .result-date { font-size: 0.95rem; font-weight: bold; color: #7ee787; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .result-extra { font-size: 0.8rem; color: #a5d6ff; white-space: nowrap; }
+    .result-date { font-size: 0.9rem; font-weight: bold; color: #7ee787; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .result-extra { font-size: 0.78rem; color: #a5d6ff; white-space: nowrap; }
     .result-warn { color: var(--warn); font-weight: bold; }
 
-    /* 中央：ビューア領域（全画面の余白を占有） */
+    /* 2. ステージ領域（完全1画面フィット） */
     #stage {
-      position: relative; width: 100%; flex-grow: 1; min-height: 120px;
+      position: relative; width: 100%; flex-grow: 1; min-height: 100px;
       overflow: hidden; background: #000; border: 1px solid var(--border);
-      border-radius: 10px; touch-action: none;
+      border-radius: 8px; touch-action: none;
     }
     #renderCanvas, #overlayCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
     #overlayCanvas { pointer-events: none; }
 
-    /* ROI枠 */
+    /* 読み取り枠 */
     .roi-box {
       position: absolute; border: 2px dashed #9eaab8; background: rgba(255,255,255,0.06);
       transform-origin: center center; cursor: move; touch-action: none;
@@ -89,11 +85,11 @@
       background: var(--roi); border: 2px solid #fff; border-radius: 4px; cursor: nwse-resize;
     }
     .roi-handle-rot {
-      position: absolute; width: 20px; height: 20px; left: 50%; top: -24px; transform: translateX(-50%);
+      position: absolute; width: 20px; height: 20px; left: 50%; top: -22px; transform: translateX(-50%);
       background: #ffd34e; border: 2px solid #fff; border-radius: 50%; cursor: grab;
     }
     .roi-handle-rot::after {
-      content: ""; position: absolute; top: 18px; left: 50%; width: 2px; height: 6px;
+      content: ""; position: absolute; top: 16px; left: 50%; width: 2px; height: 6px;
       background: #ffd34e; transform: translateX(-50%);
     }
     .roi-del-btn {
@@ -102,72 +98,84 @@
       text-align: center; cursor: pointer;
     }
 
-    /* 下部：操作ツールバー群 */
-    .control-row {
-      display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-shrink: 0;
-    }
-    .tool-group { display: flex; align-items: center; gap: 4px; }
-
-    /* 二値化コントロール＆ジェスチャーバー */
+    /* 3. 二値化バー */
     .threshold-bar {
       display: flex; align-items: center; gap: 6px; background: #171c23;
-      border: 1px solid #303844; border-radius: 8px; padding: 4px 6px; flex-shrink: 0;
+      border: 1px solid #303844; border-radius: 6px; padding: 3px 6px; flex-shrink: 0;
     }
     .bin-preview-box {
-      position: relative; width: 90px; height: 28px; background: #000;
+      position: relative; width: 75px; height: 26px; background: #000;
       border: 1px solid #555; border-radius: 4px; overflow: hidden;
       cursor: ew-resize; touch-action: none; flex-shrink: 0;
     }
     #binCanvas { width: 100%; height: 100%; image-rendering: pixelated; }
-    .bin-hint {
-      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-      font-size: 0.6rem; color: rgba(255,255,255,0.6); pointer-events: none;
-    }
-    .thresh-label { font-size: 0.75rem; white-space: nowrap; color: var(--text-sub); width: 85px; }
+    .thresh-label { font-size: 0.72rem; white-space: nowrap; color: var(--text-sub); width: 80px; }
 
+    /* 4. ツールバー群 */
+    .control-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 4px; flex-shrink: 0;
+    }
+    .tool-group { display: flex; align-items: center; gap: 3px; }
     .status-bar {
-      font-size: 0.75rem; color: var(--text-sub); white-space: nowrap;
-      overflow: hidden; text-overflow: ellipsis; padding: 0 2px; flex-shrink: 0;
+      font-size: 0.72rem; color: var(--text-sub); white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; flex-shrink: 0;
     }
 
     /* モーダル */
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none;
+      position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: none;
       align-items: center; justify-content: center; z-index: 1000; padding: 12px;
     }
     .modal-content {
       background: #1c222a; border: 1px solid var(--border); border-radius: 12px;
-      width: min(100%, 480px); max-height: 85dvh; display: flex; flex-direction: column; padding: 14px;
+      width: min(100%, 460px); max-height: 85dvh; display: flex; flex-direction: column; padding: 12px;
     }
-    .modal-body { overflow-y: auto; margin: 10px 0; }
+    .modal-body { overflow-y: auto; margin: 8px 0; }
     .rule-table { width: 100%; border-collapse: collapse; }
-    .rule-table th, .rule-table td { border: 1px solid var(--border); padding: 6px; text-align: left; }
+    .rule-table th, .rule-table td { border: 1px solid var(--border); padding: 5px; text-align: left; }
     .rule-table input {
       width: 100%; background: #2a3340; border: 1px solid #485464; color: #fff;
-      border-radius: 4px; padding: 5px; font-size: 0.9rem;
+      border-radius: 4px; padding: 4px; font-size: 0.85rem;
+    }
+
+    /* ヘルプオーバーレイ */
+    #helpOverlay {
+      position: fixed; inset: 0; background: rgba(10, 14, 20, 0.94);
+      z-index: 2000; display: none; flex-direction: column; padding: 14px;
+      overflow-y: auto; color: #f0f3f6;
+    }
+    .help-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid #303844; padding-bottom: 8px; }
+    .help-section { margin-bottom: 12px; }
+    .help-section h4 { margin: 0 0 6px 0; color: #58a6ff; font-size: 0.9rem; }
+    .help-item { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 0.82rem; }
+    .help-badge {
+      min-width: 32px; height: 26px; background: #28313d; border: 1px solid #485464;
+      border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
+      font-size: 0.85rem; font-weight: bold; flex-shrink: 0;
     }
   </style>
 </head>
 <body>
 <main>
-  <!-- 1. 上部：デコード＆6文字入力パネル -->
+  <!-- 1. デコード＆6文字入力パネル -->
   <section class="decode-panel">
     <div class="panel-header">
       <div class="header-left">
         <select id="baseYearSelect"></select>
       </div>
       <div class="header-actions">
+        <button class="btn-icon" id="helpBtn" title="使い方ガイド">❓</button>
         <button class="btn-icon" id="clearCodeBtn" title="入力クリア">🗑️</button>
         <button class="btn-icon" id="openSettingBtn" title="ライン設定">⚙️</button>
       </div>
     </div>
     <div class="inputs-grid">
-      <div class="input-col"><label>年</label><input class="code-box" id="c0" maxlength="1" data-idx="0"></div>
-      <div class="input-col"><label>月</label><input class="code-box" id="c1" maxlength="1" data-idx="1"></div>
-      <div class="input-col"><label>日</label><input class="code-box" id="c2" maxlength="1" data-idx="2"></div>
-      <div class="input-col"><label>時</label><input class="code-box" id="c3" maxlength="1" data-idx="3"></div>
-      <div class="input-col"><label>分</label><input class="code-box" id="c4" maxlength="1" data-idx="4"></div>
-      <div class="input-col"><label>ライン</label><input class="code-box" id="c5" maxlength="1" data-idx="5"></div>
+      <div class="input-col"><label>年</label><input class="code-box" id="c0" maxlength="1"></div>
+      <div class="input-col"><label>月</label><input class="code-box" id="c1" maxlength="1"></div>
+      <div class="input-col"><label>日</label><input class="code-box" id="c2" maxlength="1"></div>
+      <div class="input-col"><label>時</label><input class="code-box" id="c3" maxlength="1"></div>
+      <div class="input-col"><label>分</label><input class="code-box" id="c4" maxlength="1"></div>
+      <div class="input-col"><label>ライン</label><input class="code-box" id="c5" maxlength="1"></div>
     </div>
     <div class="result-banner">
       <span class="result-date" id="resDate">未確定</span>
@@ -175,27 +183,25 @@
     </div>
   </section>
 
-  <!-- 2. 中央：ステージビューア（スクロール不要フィット） -->
+  <!-- 2. 中央ステージ（スクロール完全排除・1画面フィット） -->
   <div id="stage">
     <canvas id="renderCanvas"></canvas>
     <div id="roiContainer"></div>
     <canvas id="overlayCanvas"></canvas>
   </div>
 
-  <!-- 3. 二値化閾値ジェスチャーバー -->
+  <!-- 3. 二値化閾値コントロール -->
   <div class="threshold-bar">
-    <div class="bin-preview-box" id="binPreviewBox" title="左右ドラッグ/スワイプで閾値微調整">
+    <div class="bin-preview-box" id="binPreviewBox" title="左右ドラッグで閾値微調整">
       <canvas id="binCanvas"></canvas>
-      <div class="bin-hint">◀ 左右調整 ▶</div>
     </div>
     <input type="range" id="threshSlider" min="1" max="254" value="128" style="flex-grow:1; height:18px;">
     <span class="thresh-label" id="threshLabel">自動</span>
-    <button class="btn-icon" id="autoThreshBtn" style="height:26px; padding:2px 6px; font-size:0.75rem;" title="自動に戻す">A</button>
+    <button class="btn-icon" id="autoThreshBtn" style="height:24px; padding:1px 6px; font-size:0.7rem;" title="自動に戻す">自動</button>
   </div>
 
-  <!-- 4. 下部ツールバー：カメラ・枠・共有 ＆ 画像操作（全アイコン化） -->
+  <!-- 4. ツールバー群（枠追加の右隣に共有を配置） -->
   <div class="control-row">
-    <!-- メイン操作群（枠追加のすぐ右に共有） -->
     <div class="tool-group">
       <button class="btn-icon primary" id="startCamBtn" title="カメラ開始">▶️</button>
       <button class="btn-icon" id="stopCamBtn" disabled title="停止">⏹️</button>
@@ -207,44 +213,74 @@
       <button class="btn-icon primary" id="shareBtn" title="修正済み証跡画像を共有・保存">📤</button>
     </div>
 
-    <!-- ビューア操作群 -->
     <div class="tool-group">
       <button class="btn-icon" id="rotImgBtn" title="90度回転">🔄</button>
       <button class="btn-icon" id="zoomInBtn" title="拡大">🔍＋</button>
       <button class="btn-icon" id="zoomOutBtn" title="縮小">🔍－</button>
-      <button class="btn-icon" id="resetViewBtn" title="位置・倍率リセット">🎯</button>
+      <button class="btn-icon" id="resetViewBtn" title="位置リセット">🎯</button>
     </div>
   </div>
 
   <!-- 5. ステータス一行表示 -->
-  <div class="status-bar" id="status">準備完了。▶️でカメラを開始してください。</div>
+  <div class="status-bar" id="status">準備完了。▶️でカメラ開始、または📁で画像読込。</div>
 </main>
 
-<!-- ラインコード設定モーダル（一覧インライン編集可能） -->
+<!-- ヘルプ・オーバーレイ画面 -->
+<div id="helpOverlay">
+  <div class="help-header">
+    <h3 style="margin:0; font-size:1.1rem; color:#7ee787;">❓ 操作・ボタン説明ガイド</h3>
+    <button class="btn-icon primary" id="closeHelpBtn" style="padding:4px 12px; font-weight:bold;">閉じる ✕</button>
+  </div>
+
+  <div class="help-section">
+    <h4>【メイン・ファイル操作】</h4>
+    <div class="help-item"><span class="help-badge primary">▶️</span><span>カメラ起動（連続スキャン）</span></div>
+    <div class="help-item"><span class="help-badge">⏹️</span><span>カメラ停止（最終フレームを静止画保持）</span></div>
+    <div class="help-item"><span class="help-badge success">⚡</span><span>今すぐOCRスキャン実行</span></div>
+    <div class="help-item"><span class="help-badge">📁</span><span>保存された写真・静止画を読み込み</span></div>
+    <div class="help-item"><span class="help-badge">＋▢</span><span>読み取り枠（ROI）を追加</span></div>
+    <div class="help-item"><span class="help-badge primary">📤</span><span><b>証跡共有・保存</b>（画面の見た目そのままキャプチャ出力）</span></div>
+  </div>
+
+  <div class="help-section">
+    <h4>【ジェスチャー操作（画面タッチ）】</h4>
+    <div class="help-item"><span class="help-badge">枠内ドラッグ</span><span>1本指で枠の移動（指を離すと自動で即スキャン）</span></div>
+    <div class="help-item"><span class="help-badge">枠つまみ</span><span>右下：サイズ変更 ／ 上丸：回転</span></div>
+    <div class="help-item"><span class="help-badge">背景スワイプ</span><span><b>枠以外の背景を左右に1本指スワイプ ➜ 二値化閾値をリアルタイム調整</b></span></div>
+    <div class="help-item"><span class="help-badge">2本指ピンチ</span><span><b>2本指で広げる/狭める ➜ 画像の拡大・縮小（ズーム）</b></span></div>
+    <div class="help-item"><span class="help-badge">2本指ドラッグ</span><span><b>2本指でなぞる ➜ 画像の平行移動（パン）</b></span></div>
+  </div>
+
+  <div class="help-section">
+    <h4>【画像表示・設定ボタン】</h4>
+    <div class="help-item"><span class="help-badge">🔄</span><span>画像を時計回りに90度回転</span></div>
+    <div class="help-item"><span class="help-badge">🔍＋/－</span><span>画像の拡大・縮小（ボタン操作）</span></div>
+    <div class="help-item"><span class="help-badge">🎯</span><span>画像の位置・拡大率を中央初期状態にリセット</span></div>
+    <div class="help-item"><span class="help-badge">🗑️</span><span>手動入力ボックスの文字をすべてクリア</span></div>
+    <div class="help-item"><span class="help-badge">⚙️</span><span>ラインコードマスター設定（一覧直接編集）</span></div>
+  </div>
+</div>
+
+<!-- ライン設定モーダル（一覧直接編集） -->
 <div class="modal-backdrop" id="settingModal">
   <div class="modal-content">
     <div style="display:flex; justify-content:space-between; align-items:center;">
       <h3 style="margin:0; font-size:1.05rem;">⚙️ ラインコードマスター設定</h3>
       <button class="btn-icon" id="closeModalBtn" style="height:28px;">✕</button>
     </div>
-    <p style="font-size:0.78rem; color:var(--text-sub); margin:4px 0 0;">
-      一覧の各行を直接打ち替えて編集できます。「＋」で行追加、「🗑️」で行削除が可能です。
-    </p>
+    <p style="font-size:0.75rem; color:var(--text-sub); margin:4px 0;">各行を直接打ち替えて編集できます。</p>
     <div class="modal-body">
       <table class="rule-table">
-        <thead><tr><th style="width:55px; text-align:center;">記号</th><th>正式ライン名称</th><th style="width:40px; text-align:center;">削除</th></tr></thead>
+        <thead><tr><th style="width:50px; text-align:center;">記号</th><th>正式ライン名称</th><th style="width:36px; text-align:center;">削</th></tr></thead>
         <tbody id="ruleTableBody"></tbody>
       </table>
-      <button id="addRowBtn" style="margin-top:8px; width:100%; padding:6px; background:#28313d; border:1px solid var(--border); color:#fff; border-radius:6px; cursor:pointer;">
+      <button id="addRowBtn" style="margin-top:6px; width:100%; padding:5px; background:#28313d; border:1px solid var(--border); color:#fff; border-radius:6px; cursor:pointer;">
         ＋ 新しいラインを追加
       </button>
     </div>
-    <div style="display:flex; flex-direction:column; gap:6px;">
-      <div style="display:flex; gap:6px;">
-        <button id="saveLocalBtn" class="btn-icon primary" style="flex:1; height:36px; font-size:0.85rem;">この端末に保存</button>
-        <button id="downloadJsonBtn" class="btn-icon" style="flex:1; height:36px; font-size:0.85rem;">JSON書き出し</button>
-      </div>
-      <button id="resetMasterBtn" class="btn-icon" style="height:32px; font-size:0.75rem; color:#ff7b72;">初期マスターへリセット</button>
+    <div style="display:flex; gap:6px;">
+      <button id="saveLocalBtn" class="btn-icon primary" style="flex:1; height:34px; font-size:0.85rem;">保存</button>
+      <button id="downloadJsonBtn" class="btn-icon" style="flex:1; height:34px; font-size:0.85rem;">JSON書出</button>
     </div>
   </div>
 </div>
@@ -252,27 +288,24 @@
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 (() => {
-  // 初期マスター定義（必ずこれがベースとなり空になるのを防ぐ）
   const DEFAULT_RULES = {
-    lines: {
-      "A": "第1ライン", "B": "第2ライン", "C": "第3ライン",
-      "D": "第4ライン", "E": "第5ライン", "1": "1号機", "2": "2号機"
-    }
+    lines: { "A": "第1ライン", "B": "第2ライン", "C": "第3ライン", "D": "第4ライン", "E": "第5ライン", "1": "1号機", "2": "2号機" }
   };
   let activeRules = JSON.parse(JSON.stringify(DEFAULT_RULES));
 
   let baseDecade = 2020;
   let ocrWorker = null, stream = null, videoEl = null, scanTimer = null, isBusy = false;
+  let isPausedForHelp = false;
   let view = { scale: 1.0, rot: 0, tx: 0, ty: 0 };
   let imageSource = null;
   let autoThreshold = true, manualThreshold = 128;
   let activeRoiIndex = 0;
+  let scanDebounceTimer = null;
 
-  let rois = [
-    { x: 0.22, y: 0.35, w: 0.56, h: 0.22, rot: 0, code: "", dateText: "", lineText: "" }
-  ];
+  // 枠の位置情報（コードや日時のテキスト結果はキャッシュせず起動時は空）
+  let rois = [{ x: 0.22, y: 0.35, w: 0.56, h: 0.22, rot: 0, code: "", dateText: "", lineText: "" }];
 
-  // DOM
+  // DOM要素
   const baseYearSelect = document.getElementById('baseYearSelect');
   const codeInputs = [0,1,2,3,4,5].map(i => document.getElementById(`c${i}`));
   const resDate = document.getElementById('resDate');
@@ -306,6 +339,10 @@
   const resetViewBtn = document.getElementById('resetViewBtn');
   const statusEl = document.getElementById('status');
 
+  const helpOverlay = document.getElementById('helpOverlay');
+  const helpBtn = document.getElementById('helpBtn');
+  const closeHelpBtn = document.getElementById('closeHelpBtn');
+
   const settingModal = document.getElementById('settingModal');
   const openSettingBtn = document.getElementById('openSettingBtn');
   const closeModalBtn = document.getElementById('closeModalBtn');
@@ -313,14 +350,14 @@
   const addRowBtn = document.getElementById('addRowBtn');
   const saveLocalBtn = document.getElementById('saveLocalBtn');
   const downloadJsonBtn = document.getElementById('downloadJsonBtn');
-  const resetMasterBtn = document.getElementById('resetMasterBtn');
 
   function init() {
     initDecadeOptions();
-    loadRois();
+    loadRoisGeometryOnly(); // 前情報の文字は読まない
     loadThresholdSetting();
     syncRules();
     setupEvents();
+    setupStagePointers();
     updateCanvasDimensions();
     renderRoisUi();
     updateDecodeDisplay();
@@ -336,27 +373,36 @@
     }
   }
 
+  function loadRoisGeometryOnly() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('fixed_ocr_rois_geo'));
+      if (Array.isArray(saved) && saved.length > 0) {
+        rois = saved.map(r => ({
+          x: r.x, y: r.y, w: r.w, h: r.h, rot: r.rot || 0,
+          code: "", dateText: "", lineText: "" // 前回の結果は引き継がない
+        }));
+      }
+    } catch(_) {}
+  }
+
+  function saveRoisGeometry() {
+    const geo = rois.map(r => ({ x: r.x, y: r.y, w: r.w, h: r.h, rot: r.rot }));
+    localStorage.setItem('fixed_ocr_rois_geo', JSON.stringify(geo));
+  }
+
   async function syncRules() {
     const local = localStorage.getItem('code_rules_custom');
     if (local) {
       try {
         const parsed = JSON.parse(local);
-        if (parsed && parsed.lines && Object.keys(parsed.lines).length > 0) {
+        if (parsed?.lines && Object.keys(parsed.lines).length > 0) {
           activeRules = parsed;
           updateDecodeDisplay();
           return;
         }
       } catch(_) {}
     }
-    try {
-      const res = await fetch('code_rules.json?t=' + Date.now());
-      if (res.ok) {
-        const fetched = await res.json();
-        if (fetched && fetched.lines) activeRules = fetched;
-      }
-    } catch (_) {
-      activeRules = JSON.parse(JSON.stringify(DEFAULT_RULES));
-    }
+    activeRules = JSON.parse(JSON.stringify(DEFAULT_RULES));
     updateDecodeDisplay();
   }
 
@@ -382,8 +428,7 @@
     }
 
     let dateText = `${fullYear}/${String(month).padStart(2,'0')}/${String(day).padStart(2,'0')}`;
-    let timeText = "";
-    let lineText = "";
+    let timeText = "", lineText = "";
 
     if (c.length >= 5) {
       const h = c[3].charCodeAt(0) - 65;
@@ -397,16 +442,14 @@
 
     if (c.length >= 6) {
       const lC = c[5];
-      const lineName = (activeRules.lines && activeRules.lines[lC]) ? activeRules.lines[lC] : `未登録(${lC})`;
+      const lineName = activeRules.lines?.[lC] || `未登録(${lC})`;
       lineText = `${lC}: ${lineName}`;
     }
 
     return { valid: true, fullYear, month, day, dateText, timeText, lineText, raw: c };
   }
 
-  function getCurrentInputCode() {
-    return codeInputs.map(i => i.value.toUpperCase()).join('');
-  }
+  function getCurrentInputCode() { return codeInputs.map(i => i.value.toUpperCase()).join(''); }
 
   function setCodeToInputs(code) {
     const s = String(code || '').toUpperCase();
@@ -440,7 +483,6 @@
       rois[activeRoiIndex].code = code;
       rois[activeRoiIndex].dateText = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
       rois[activeRoiIndex].lineText = d.lineText;
-      saveRois();
       drawOverlay();
     }
   }
@@ -467,37 +509,31 @@
   }
 
   function renderStage() {
+    if (isPausedForHelp) return;
     const sw = stage.clientWidth, sh = stage.clientHeight;
     rctx.clearRect(0, 0, sw, sh);
     const src = stream ? videoEl : imageSource;
-    if (!src) return;
 
-    const { w: vw, h: vh } = getSourceDimensions();
-    const baseScale = Math.min(sw / vw, sh / vh);
+    if (src) {
+      const { w: vw, h: vh } = getSourceDimensions();
+      const baseScale = Math.min(sw / vw, sh / vh);
 
-    rctx.save();
-    rctx.translate(sw / 2 + view.tx, sh / 2 + view.ty);
-    rctx.rotate((view.rot * Math.PI) / 180);
-    rctx.scale(view.scale * baseScale, view.scale * baseScale);
-    rctx.drawImage(src, -vw / 2, -vh / 2, vw, vh);
-    rctx.restore();
+      rctx.save();
+      rctx.translate(sw / 2 + view.tx, sh / 2 + view.ty);
+      rctx.rotate((view.rot * Math.PI) / 180);
+      rctx.scale(view.scale * baseScale, view.scale * baseScale);
+      rctx.drawImage(src, -vw / 2, -vh / 2, vw, vh);
+      rctx.restore();
+    }
 
     drawOverlay();
 
-    if (stream) {
+    if (stream && !isPausedForHelp) {
       requestAnimationFrame(renderStage);
     }
   }
 
-  // --- ROI管理 ---
-  function loadRois() {
-    try {
-      const saved = JSON.parse(localStorage.getItem('fixed_ocr_rois'));
-      if (Array.isArray(saved) && saved.length > 0) rois = saved;
-    } catch(_) {}
-  }
-  function saveRois() { localStorage.setItem('fixed_ocr_rois', JSON.stringify(rois)); }
-
+  // --- ROI 管理 ---
   function renderRoisUi() {
     roiContainer.innerHTML = '';
     const sw = stage.clientWidth, sh = stage.clientHeight;
@@ -534,12 +570,13 @@
   function deleteRoi(idx) {
     rois.splice(idx, 1);
     if (activeRoiIndex >= rois.length) activeRoiIndex = rois.length - 1;
-    saveRois();
+    saveRoisGeometry();
     renderRoisUi();
   }
 
   let pAction = null;
   function onRoiPointerDown(e, idx, mode) {
+    if (isPausedForHelp) return;
     e.stopPropagation(); e.preventDefault();
     activeRoiIndex = idx;
     const r = rois[idx];
@@ -585,11 +622,21 @@
   }
 
   function onRoiPointerUp() {
+    if (!pAction) return;
     pAction = null;
-    saveRois();
+    saveRoisGeometry();
     window.removeEventListener('pointermove', onRoiPointerMove);
     window.removeEventListener('pointerup', onRoiPointerUp);
     updateBinPreview();
+    // 枠調整完了で自動スキャンを即時実行
+    triggerAutoScan();
+  }
+
+  function triggerAutoScan() {
+    if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
+    scanDebounceTimer = setTimeout(() => {
+      if (imageSource || stream) scanAllRois();
+    }, 200);
   }
 
   function drawOverlay() {
@@ -598,8 +645,7 @@
 
     rois.forEach((r, idx) => {
       if (!r.code) return;
-      const cx = (r.x + r.w / 2) * sw;
-      const cy = (r.y + r.h / 2) * sh;
+      const cx = (r.x + r.w / 2) * sw, cy = (r.y + r.h / 2) * sh;
 
       octx.save();
       octx.translate(cx, cy);
@@ -610,8 +656,7 @@
       octx.strokeStyle = idx === activeRoiIndex ? '#32d583' : '#556270';
       octx.lineWidth = 1.5;
 
-      const labelH = 22;
-      const labelW = Math.max(130, rw);
+      const labelH = 22, labelW = Math.max(130, rw);
       octx.fillRect(-labelW / 2, rh / 2 + 3, labelW, labelH);
       octx.strokeRect(-labelW / 2, rh / 2 + 3, labelW, labelH);
 
@@ -625,7 +670,79 @@
     });
   }
 
-  // --- 二値化 ＆ ジェスチャー制御 ---
+  // --- タッチジェスチャー（ピンチ拡縮／背景1本指で閾値変更） ---
+  const activePointers = new Map();
+  let pinchStartDist = 0;
+  let pinchStartScale = 1.0;
+  let pinchStartCenter = { x: 0, y: 0 };
+  let viewStartT = { tx: 0, ty: 0 };
+
+  let bgSwipeAction = null;
+
+  function setupStagePointers() {
+    stage.addEventListener('pointerdown', (e) => {
+      if (isPausedForHelp) return;
+      if (e.target.closest('.roi-box')) return; // 枠操作優先
+
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 1) {
+        // 1本指・背景スワイプ（閾値変更）
+        bgSwipeAction = {
+          startX: e.clientX,
+          initThresh: autoThreshold ? Number(threshSlider.value) : manualThreshold
+        };
+      } else if (activePointers.size === 2) {
+        // 2本指突入（ピンチ・パン）
+        bgSwipeAction = null;
+        const pts = Array.from(activePointers.values());
+        pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        pinchStartScale = view.scale;
+        pinchStartCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        viewStartT = { tx: view.tx, ty: view.ty };
+      }
+    });
+
+    stage.addEventListener('pointermove', (e) => {
+      if (isPausedForHelp || !activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 1 && bgSwipeAction) {
+        // 1本指左右スワイプによる閾値微調整（軽量処理）
+        const dx = e.clientX - bgSwipeAction.startX;
+        autoThreshold = false;
+        manualThreshold = Math.max(1, Math.min(254, Math.round(bgSwipeAction.initThresh + dx * 0.75)));
+        threshSlider.value = manualThreshold;
+        threshLabel.textContent = `手動 (${manualThreshold})`;
+        updateBinPreview(); // 枠内のみ更新（軽量）
+      } else if (activePointers.size === 2) {
+        // 2本指ピンチ＆パン
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (pinchStartDist > 0) {
+          view.scale = Math.max(0.4, Math.min(4.0, pinchStartScale * (dist / pinchStartDist)));
+        }
+        const curCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        view.tx = viewStartT.tx + (curCenter.x - pinchStartCenter.x);
+        view.ty = viewStartT.ty + (curCenter.y - pinchStartCenter.y);
+        renderStage();
+      }
+    });
+
+    const endPointer = (e) => {
+      activePointers.delete(e.pointerId);
+      if (bgSwipeAction && activePointers.size === 0) {
+        bgSwipeAction = null;
+        localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: autoThreshold, val: manualThreshold }));
+        triggerAutoScan(); // スワイプ終了でスキャン実行
+      }
+      if (activePointers.size < 2) pinchStartDist = 0;
+    };
+    stage.addEventListener('pointerup', endPointer);
+    stage.addEventListener('pointercancel', endPointer);
+  }
+
+  // --- 二値化処理 ---
   function cropAlignedRoi(roi) {
     const src = stream ? videoEl : imageSource;
     if (!src) return document.createElement('canvas');
@@ -711,31 +828,6 @@
     bctx.drawImage(bin, 0, 0);
   }
 
-  // プレビュー領域での左右スワイプ/ドラッグ操作
-  let swipeAction = null;
-  binPreviewBox.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    swipeAction = { startX: e.clientX, initVal: autoThreshold ? Number(threshSlider.value) : manualThreshold };
-    binPreviewBox.setPointerCapture(e.pointerId);
-  });
-  binPreviewBox.addEventListener('pointermove', (e) => {
-    if (!swipeAction) return;
-    const dx = e.clientX - swipeAction.startX;
-    autoThreshold = false;
-    manualThreshold = Math.max(1, Math.min(254, Math.round(swipeAction.initVal + dx * 0.8)));
-    threshSlider.value = manualThreshold;
-    threshLabel.textContent = `手動 (${manualThreshold})`;
-    updateBinPreview();
-  });
-  const endSwipe = () => {
-    if (swipeAction) {
-      swipeAction = null;
-      localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: autoThreshold, val: manualThreshold }));
-    }
-  };
-  binPreviewBox.addEventListener('pointerup', endSwipe);
-  binPreviewBox.addEventListener('pointercancel', endSwipe);
-
   // --- OCRスキャン ---
   async function ensureOcrWorker() {
     if (ocrWorker) return;
@@ -749,7 +841,7 @@
 
   async function scanAllRois() {
     const src = stream ? videoEl : imageSource;
-    if (isBusy || !src) return;
+    if (isBusy || !src || isPausedForHelp) return;
     isBusy = true;
     try {
       await ensureOcrWorker();
@@ -777,22 +869,21 @@
         }
       }
 
-      saveRois();
       drawOverlay();
       updateBinPreview();
 
-      if (rois[activeRoiIndex] && rois[activeRoiIndex].code) {
+      if (rois[activeRoiIndex]?.code) {
         setCodeToInputs(rois[activeRoiIndex].code);
       }
 
       if (allValid && stream) {
         freezeCameraToStatic();
         stopCamera();
-        statusEl.textContent = "✅ 全枠読取完了（静止画保持）";
+        statusEl.textContent = "✅ 全枠認識成功（静止画保持）";
         return;
       }
 
-      statusEl.textContent = "待機中…";
+      statusEl.textContent = "解析完了";
     } catch(e) {
       statusEl.textContent = "OCRエラー: " + (e.message || e);
     } finally {
@@ -829,7 +920,7 @@
       statusEl.textContent = "カメラ起動中（1.5秒間隔でスキャン）";
 
       if (scanTimer) clearInterval(scanTimer);
-      scanTimer = setInterval(scanAllRois, 1500);
+      scanTimer = setInterval(() => { if (!isPausedForHelp) scanAllRois(); }, 1500);
     } catch(err) {
       statusEl.textContent = "カメラ開始失敗: " + (err.message || err);
       stopCamera();
@@ -848,50 +939,31 @@
     statusEl.textContent = "カメラ停止中";
   }
 
-  // --- 証跡共有 ---
-  async function generateProofCanvas() {
-    const sw = stage.clientWidth, sh = stage.clientHeight;
-    const proof = document.createElement('canvas');
-    proof.width = sw; proof.height = sh;
-    const pctx = proof.getContext('2d');
-
-    pctx.drawImage(renderCanvas, 0, 0);
-
-    rois.forEach((r) => {
-      const cx = (r.x + r.w / 2) * sw, cy = (r.y + r.h / 2) * sh;
-      const rw = r.w * sw, rh = r.h * sh;
-
-      pctx.save();
-      pctx.translate(cx, cy);
-      pctx.rotate((r.rot * Math.PI) / 180);
-
-      pctx.strokeStyle = '#32d583';
-      pctx.lineWidth = 2.5;
-      pctx.strokeRect(-rw / 2, -rh / 2, rw, rh);
-
-      if (r.code) {
-        const labelH = 24;
-        const labelW = Math.max(140, rw);
-        pctx.fillStyle = 'rgba(20, 24, 30, 0.9)';
-        pctx.fillRect(-labelW / 2, rh / 2 + 3, labelW, labelH);
-        pctx.strokeRect(-labelW / 2, rh / 2 + 3, labelW, labelH);
-
-        pctx.fillStyle = '#fff';
-        pctx.font = 'bold 12px sans-serif';
-        pctx.textAlign = 'center';
-        pctx.textBaseline = 'middle';
-        pctx.fillText(`${r.code}  ${r.dateText || ''}`, 0, rh / 2 + 3 + labelH / 2);
-      }
-      pctx.restore();
-    });
-
-    return proof;
-  }
-
+  // --- 証跡共有（画面の見た目を100%忠実にキャプチャ） ---
   async function shareProof() {
     try {
-      const canvas = await generateProofCanvas();
-      const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+      const sw = stage.clientWidth, sh = stage.clientHeight;
+      const proof = document.createElement('canvas');
+      proof.width = sw; proof.height = sh;
+      const pctx = proof.getContext('2d');
+
+      // 画面上の画像表示とオーバーレイ枠を完全WYSIWYG合成
+      pctx.drawImage(renderCanvas, 0, 0, sw, sh);
+      pctx.drawImage(overlayCanvas, 0, 0, sw, sh);
+
+      // 各枠の緑の枠線も忠実に描画
+      rois.forEach((r) => {
+        const cx = (r.x + r.w / 2) * sw, cy = (r.y + r.h / 2) * sh;
+        pctx.save();
+        pctx.translate(cx, cy);
+        pctx.rotate((r.rot * Math.PI) / 180);
+        pctx.strokeStyle = '#32d583';
+        pctx.lineWidth = 2.5;
+        pctx.strokeRect(-(r.w * sw) / 2, -(r.h * sh) / 2, r.w * sw, r.h * sh);
+        pctx.restore();
+      });
+
+      const blob = await new Promise(res => proof.toBlob(res, 'image/png'));
       const file = new File([blob], `ocr_proof_${Date.now()}.png`, { type: 'image/png' });
 
       let textReport = "【印字コード読み取り証跡】\n";
@@ -906,17 +978,33 @@
         const a = document.createElement('a'); a.href = url; a.download = file.name; a.click();
         URL.revokeObjectURL(url);
         navigator.clipboard?.writeText(textReport);
-        alert("画像を保存し、結果テキストをコピーしました。");
+        alert("証跡画像を保存し、解読結果テキストをクリップボードにコピーしました。");
       }
     } catch(err) {
       if (err.name !== 'AbortError') alert("共有エラー: " + err.message);
     }
   }
 
-  // --- モーダル設定（一覧直接編集） ---
+  // --- ヘルプ機能（全停止＆完全オーバーレイ） ---
+  function openHelp() {
+    isPausedForHelp = true;
+    if (scanTimer) clearInterval(scanTimer);
+    helpOverlay.style.display = 'flex';
+  }
+
+  function closeHelp() {
+    helpOverlay.style.display = 'none';
+    isPausedForHelp = false;
+    if (stream) {
+      scanTimer = setInterval(() => { if (!isPausedForHelp) scanAllRois(); }, 1500);
+      renderStage();
+    }
+  }
+
+  // --- モーダル設定 ---
   function openRuleModal() {
     ruleTableBody.innerHTML = '';
-    const lines = (activeRules && activeRules.lines) ? activeRules.lines : DEFAULT_RULES.lines;
+    const lines = activeRules.lines || DEFAULT_RULES.lines;
     Object.keys(lines).forEach(k => addRuleRow(k, lines[k]));
     settingModal.style.display = 'flex';
   }
@@ -926,7 +1014,7 @@
     tr.innerHTML = `
       <td><input class="rule-k" maxlength="1" value="${key.toUpperCase()}" style="text-align:center;"></td>
       <td><input class="rule-v" value="${name}"></td>
-      <td style="text-align:center;"><button class="btn-icon del-row-btn" style="height:28px; width:28px; padding:0; background:#f85149;">🗑️</button></td>
+      <td style="text-align:center;"><button class="btn-icon del-row-btn" style="height:26px; width:26px; padding:0; background:#f85149;">🗑️</button></td>
     `;
     tr.querySelector('.del-row-btn').onclick = () => tr.remove();
     ruleTableBody.appendChild(tr);
@@ -963,10 +1051,15 @@
     startCamBtn.addEventListener('click', startCamera);
     stopCamBtn.addEventListener('click', stopCamera);
     scanNowBtn.addEventListener('click', scanAllRois);
+
     fileInput.addEventListener('change', (e) => {
       const f = e.target.files[0];
       if (!f) return;
       stopCamera();
+      // 新しい画像読込時は前回の解析結果を完全クリア
+      rois.forEach(r => { r.code = ""; r.dateText = ""; r.lineText = ""; });
+      setCodeToInputs('');
+
       const img = new Image();
       img.onload = () => {
         imageSource = img;
@@ -975,7 +1068,8 @@
         renderStage();
         updateBinPreview();
         scanNowBtn.disabled = false;
-        statusEl.textContent = "静止画読み込み完了";
+        statusEl.textContent = "静止画読込完了。自動解析中…";
+        triggerAutoScan();
       };
       img.src = URL.createObjectURL(f);
     });
@@ -983,8 +1077,9 @@
     addRoiBtn.addEventListener('click', () => {
       rois.push({ x: 0.25, y: 0.25, w: 0.5, h: 0.2, rot: 0, code: "", dateText: "", lineText: "" });
       activeRoiIndex = rois.length - 1;
-      saveRois();
+      saveRoisGeometry();
       renderRoisUi();
+      triggerAutoScan();
     });
 
     shareBtn.addEventListener('click', shareProof);
@@ -995,19 +1090,16 @@
       updateBinPreview();
     });
     zoomInBtn.addEventListener('click', () => {
-      view.scale = Math.min(3.0, view.scale + 0.15);
+      view.scale = Math.min(4.0, view.scale + 0.15);
       renderStage();
-      updateBinPreview();
     });
     zoomOutBtn.addEventListener('click', () => {
-      view.scale = Math.max(0.5, view.scale - 0.15);
+      view.scale = Math.max(0.4, view.scale - 0.15);
       renderStage();
-      updateBinPreview();
     });
     resetViewBtn.addEventListener('click', () => {
       view = { scale: 1.0, rot: 0, tx: 0, ty: 0 };
       renderStage();
-      updateBinPreview();
     });
 
     threshSlider.addEventListener('input', (e) => {
@@ -1017,11 +1109,17 @@
       localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: false, val: manualThreshold }));
       updateBinPreview();
     });
+    threshSlider.addEventListener('change', () => triggerAutoScan());
+
     autoThreshBtn.addEventListener('click', () => {
       autoThreshold = true;
       localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: true, val: manualThreshold }));
       updateBinPreview();
+      triggerAutoScan();
     });
+
+    helpBtn.addEventListener('click', openHelp);
+    closeHelpBtn.addEventListener('click', closeHelp);
 
     openSettingBtn.addEventListener('click', openRuleModal);
     closeModalBtn.addEventListener('click', () => settingModal.style.display = 'none');
@@ -1031,7 +1129,7 @@
       localStorage.setItem('code_rules_custom', JSON.stringify(activeRules));
       settingModal.style.display = 'none';
       updateDecodeDisplay();
-      alert("ライン設定を保存・適用しました。");
+      alert("ラインマスター設定を保存しました。");
     });
     downloadJsonBtn.addEventListener('click', () => {
       const rules = gatherModalRules();
@@ -1040,13 +1138,6 @@
       a.href = URL.createObjectURL(blob);
       a.download = 'code_rules.json';
       a.click();
-    });
-    resetMasterBtn.addEventListener('click', () => {
-      if (!confirm("変更を破棄して初期マスターに戻しますか？")) return;
-      localStorage.removeItem('code_rules_custom');
-      activeRules = JSON.parse(JSON.stringify(DEFAULT_RULES));
-      openRuleModal();
-      updateDecodeDisplay();
     });
 
     window.addEventListener('resize', () => {
