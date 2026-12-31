@@ -415,7 +415,7 @@
     }
   }
 
-  // --- C. ビューア描画 & レンダリングループ ---
+  // --- C. ビューア描画 & レンダリングループ（修正：isBusyに関わらず継続） ---
   function getSourceDimensions() {
     if (!imageSource) return { w: 1, h: 1 };
     if (imageSource instanceof HTMLVideoElement) {
@@ -453,7 +453,11 @@
     rctx.restore();
 
     drawOverlay();
-    if (stream && !isBusy) requestAnimationFrame(renderStage);
+
+    // カメラストリーム稼働中は常にフレーム描画を継続する
+    if (stream) {
+      requestAnimationFrame(renderStage);
+    }
   }
 
   // --- D. ROI管理 & UI ---
@@ -530,7 +534,6 @@
     window.addEventListener('pointerup', onRoiPointerUp);
     renderRoisUi();
 
-    // G-2. 枠タップ時に最上部の入力マスへ同期
     if (r.code) setCodeToInputs(r.code);
   }
 
@@ -638,7 +641,6 @@
     const data = imgData.data;
     const gray = new Uint8Array(w * h);
 
-    // グレースケール化 & ヒストグラム集計
     const hist = new Int32Array(256);
     for (let i = 0; i < data.length; i += 4) {
       const g = Math.round(data[i] * 0.299 + data[i+1] * 0.587 + data[i+2] * 0.114);
@@ -646,7 +648,6 @@
       hist[g]++;
     }
 
-    // 閾値決定（自動＝大津の二値化 / 手動）
     let thresh = manualThreshold;
     if (autoThreshold) {
       let total = w * h, sum = 0;
@@ -666,7 +667,6 @@
       threshLabel.textContent = `閾値: 手動 (${manualThreshold})`;
     }
 
-    // 二値化適用
     for (let i = 0; i < gray.length; i++) {
       const val = gray[i] >= thresh ? 255 : 0;
       const idx = i * 4;
@@ -684,7 +684,7 @@
     bctx.drawImage(bin, 0, 0);
   }
 
-  // --- F. OCR認識・実行エンジン ＆ C-2. 自動停止 ---
+  // --- F. OCR認識エンジン ---
   async function ensureOcrWorker() {
     if (ocrWorker) return;
     statusEl.textContent = "OCRエンジン準備中…";
@@ -702,7 +702,7 @@
       await ensureOcrWorker();
       statusEl.textContent = "枠内コード解析中…";
 
-      let allSuccess = true;
+      let allValid = true;
 
       for (let i = 0; i < rois.length; i++) {
         const roi = rois[i];
@@ -712,7 +712,6 @@
         const { data: { text } } = await ocrWorker.recognize(bin);
         let raw = (text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-        // 2文字目'1'を'I'へ補正
         if (raw.length === 6 && raw[1] === '1') raw = raw[0] + 'I' + raw.slice(2);
 
         const d = decodeCode(raw);
@@ -721,7 +720,7 @@
           roi.dateText = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
           roi.lineText = d.lineText;
         } else {
-          allSuccess = false;
+          allValid = false;
         }
       }
 
@@ -729,19 +728,18 @@
       drawOverlay();
       updateBinPreview();
 
-      // アクティブ枠の内容を入力マスへ同期
       if (rois[activeRoiIndex] && rois[activeRoiIndex].code) {
         setCodeToInputs(rois[activeRoiIndex].code);
       }
 
-      // C-2. 全枠デコード完了時の自動停止
-      if (allSuccess && stream) {
+      // すべての枠で有効な6桁コードが確定した場合のみカメラを自動停止
+      if (allValid && stream) {
         stopCamera();
         statusEl.textContent = "✅ 全枠の読み取りが完了したため、カメラを自動停止しました。";
         return;
       }
 
-      statusEl.textContent = "スキャン完了";
+      statusEl.textContent = "スキャン待機中…";
     } catch(e) {
       statusEl.textContent = "OCRエラー: " + (e.message || e);
     } finally {
@@ -767,10 +765,10 @@
       renderStage();
 
       startCamBtn.disabled = true; stopCamBtn.disabled = false; scanNowBtn.disabled = false;
-      statusEl.textContent = "カメラ起動中。定期スキャン実行中…";
+      statusEl.textContent = "カメラ起動中。約1.5秒間隔で読み取ります。";
 
       if (scanTimer) clearInterval(scanTimer);
-      scanTimer = setInterval(scanAllRois, 1300);
+      scanTimer = setInterval(scanAllRois, 1500);
     } catch(err) {
       statusEl.textContent = "カメラ開始失敗: " + (err.message || err);
       stopCamera();
@@ -792,10 +790,8 @@
     proof.width = sw; proof.height = sh;
     const pctx = proof.getContext('2d');
 
-    // 1. レンダリング済み画像を描画
     pctx.drawImage(renderCanvas, 0, 0);
 
-    // 2. 枠線 ＆ 最新修正ラベルを焼き込み
     rois.forEach((r) => {
       const cx = (r.x + r.w / 2) * sw, cy = (r.y + r.h / 2) * sh;
       const rw = r.w * sw, rh = r.h * sh;
@@ -852,7 +848,7 @@
     }
   }
 
-  // --- I. ライン設定モーダル ＆ JSONエクスポート ---
+  // --- I. ライン設定モーダル ---
   function openRuleModal() {
     ruleTableBody.innerHTML = '';
     const lines = activeRules.lines || {};
@@ -882,7 +878,6 @@
   }
 
   function setupEvents() {
-    // A. 6桁入力制御
     codeInputs.forEach((inp, idx) => {
       inp.addEventListener('input', (e) => {
         inp.value = inp.value.toUpperCase().replace(/[^0-9A-Z]/g, '');
@@ -900,7 +895,6 @@
     });
     clearCodeBtn.addEventListener('click', () => setCodeToInputs(''));
 
-    // C. カメラ ＆ 画像
     startCamBtn.addEventListener('click', startCamera);
     stopCamBtn.addEventListener('click', stopCamera);
     scanNowBtn.addEventListener('click', scanAllRois);
@@ -921,7 +915,6 @@
       img.src = URL.createObjectURL(f);
     });
 
-    // D. 枠追加
     addRoiBtn.addEventListener('click', () => {
       rois.push({ x: 0.3, y: 0.3, w: 0.4, h: 0.2, rot: 0, code: "", dateText: "", lineText: "" });
       activeRoiIndex = rois.length - 1;
@@ -929,7 +922,6 @@
       renderRoisUi();
     });
 
-    // 画像操作ボタン
     rotImgBtn.addEventListener('click', () => {
       view.rot = (view.rot + 90) % 360;
       updateViewState();
@@ -959,7 +951,6 @@
       viewStateLabel.textContent = `倍率: ${Math.round(view.scale * 100)}% / 角度: ${view.rot}°`;
     }
 
-    // E. 閾値
     threshSlider.addEventListener('input', (e) => {
       autoThreshold = false;
       manualThreshold = Number(e.target.value);
@@ -973,10 +964,8 @@
       updateBinPreview();
     });
 
-    // H. 共有
     shareBtn.addEventListener('click', shareProof);
 
-    // I. モーダル
     openSettingBtn.addEventListener('click', openRuleModal);
     closeModalBtn.addEventListener('click', () => settingModal.style.display = 'none');
     addRowBtn.addEventListener('click', () => addRuleRow());
