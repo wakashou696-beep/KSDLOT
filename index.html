@@ -2,1130 +2,591 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#15181d">
-  <title>印字コード読み取り（縦画像・回転対応）</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#20242b">
+  <title>印字コード読み取り・デコード</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #111418; color: #f4f5f7; }
-    
-    .app-container {
-      display: flex;
-      flex-direction: column;
-      width: min(100%, 780px);
-      height: 100%;
-      margin: 0 auto;
-      padding: 8px 10px env(safe-area-inset-bottom, 8px);
-      gap: 6px;
-    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #15181d; color: #f4f5f7; }
+    main { width: min(100%, 900px); margin: auto; padding: 14px; }
+    h1 { font-size: 1.25rem; margin: 4px 0 12px; }
 
-    .header {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      flex-shrink: 0;
-    }
-    .top-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-    }
-    h1 { font-size: 1rem; white-space: nowrap; font-weight: 600; color: #e2e8f0; }
-    .btn-group { display: flex; align-items: center; gap: 5px; }
-
-    .filter-bar {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      background: #1a202c;
-      padding: 4px 8px;
-      border-radius: 8px;
-      font-size: 0.82rem;
-    }
-    .slider-box {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex: 1;
-    }
-    .slider-box span { color: #94a3b8; font-size: 0.75rem; white-space: nowrap; }
-    input[type="range"] {
-      flex: 1;
-      accent-color: #38bdf8;
-      cursor: pointer;
-    }
-
-    .icon-btn, label.icon-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 38px;
-      height: 38px;
-      border-radius: 9px;
-      border: 1px solid #4a5568;
-      background: #232931;
-      color: #fff;
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: background 0.15s, opacity 0.15s;
-    }
-    .icon-btn svg { width: 18px; height: 18px; fill: currentColor; }
-    .icon-btn:disabled, label.icon-btn.disabled { opacity: 0.35; cursor: not-allowed; }
-    
-    .btn-play { background: #1769aa; border-color: #287fbd; }
-    .btn-pause { background: #374151; border-color: #4b5563; }
-    .btn-resume { background: #c2410c; border-color: #ea580c; }
-    .btn-scan { background: #0284c7; border-color: #38bdf8; }
-    .btn-save { background: #15803d; border-color: #22c55e; }
-    .btn-folder { background: #475569; border-color: #64748b; }
-    .btn-rotate { background: #4338ca; border-color: #6366f1; }
-    .btn-invert.active { background: #d97706; border-color: #f59e0b; }
-    .btn-sub { width: 32px; height: 32px; border-radius: 7px; font-size: 0.78rem; }
-
-    select {
-      height: 32px;
-      padding: 0 6px;
-      border-radius: 7px;
-      border: 1px solid #4a5568;
-      background: #232931;
-      color: #fff;
-      font-size: 0.8rem;
-    }
-
-    /* プレビュー画面 */
-    #stage {
-      position: relative;
-      flex: 1;
-      min-height: 0;
-      width: 100%;
-      background: #050607;
-      border: 1px solid #2d3748;
+    /* 入力・デコードパネル */
+    .input-section {
+      background: #1e232b;
+      border: 1px solid #3c4450;
       border-radius: 12px;
-      overflow: hidden;
-      touch-action: none;
-      user-select: none;
+      padding: 14px;
+      margin-bottom: 14px;
     }
-
-    #viewContent {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      transform-origin: center center;
-    }
-
-    #video, #previewImg {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      pointer-events: none;
-    }
-    #previewImg { display: none; }
-    #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
-    
-    #roiPreviewCanvas {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: fill;
-      pointer-events: none;
-      opacity: 0.92;
-    }
-
-    #roiHit {
-      position: absolute;
-      border: 2px solid #32d583;
-      background: rgba(50,213,131,.08);
-      display: none;
-      touch-action: none;
-      cursor: move;
-      pointer-events: auto;
-      z-index: 10;
-      overflow: hidden;
-    }
-    #roiHit .handle {
-      position: absolute;
-      width: 24px;
-      height: 24px;
-      right: -3px;
-      bottom: -3px;
-      border-radius: 4px;
-      background: #32d583;
-      border: 2px solid #fff;
-      cursor: nwse-resize;
-      touch-action: none;
-      z-index: 12;
-    }
-
-    /* 下部バー */
-    .bottom-bar {
-      flex-shrink: 0;
+    .input-row {
       display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
-    .status-line {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 0.8rem;
-      color: #94a3b8;
-      padding: 0 2px;
+      flex-wrap: wrap;
       gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
     }
-    .status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
-    .sub-tools { display: flex; gap: 4px; }
-
-    .results-wrap {
-      min-height: 48px;
+    .decade-select {
+      border: 1px solid #505966;
+      border-radius: 8px;
+      background: #2a3039;
+      color: #fff;
+      padding: 10px 12px;
+      font-size: 1rem;
+    }
+    .code-boxes {
       display: flex;
       gap: 6px;
-      overflow-x: auto;
     }
-    .result-pill {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: #1e2530;
-      border: 1px solid #334155;
-      border-radius: 9px;
-      padding: 5px 10px;
-      gap: 8px;
+    .code-input {
+      width: 42px;
+      height: 48px;
+      text-align: center;
+      font-size: 1.3rem;
+      font-weight: bold;
+      border: 2px solid #505966;
+      border-radius: 8px;
+      background: #2a3039;
+      color: #fff;
+      text-transform: uppercase;
+      transition: border-color .15s, background-color .15s;
     }
-    .result-info { display: flex; flex-direction: column; min-width: 0; }
-    .result-info strong { font-size: 1.15rem; letter-spacing: 0.06em; color: #ffd34e; }
-    .result-info span { font-size: 0.82rem; color: #a7f3d0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .code-input:focus {
+      outline: none;
+      border-color: #38a169;
+      background: #323a46;
+    }
+    .code-input.invalid {
+      border-color: #e53e3e !important;
+      background: rgba(229, 62, 62, 0.25) !important;
+    }
+
+    .decode-card {
+      background: #262c36;
+      border: 1px solid #4a5568;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-top: 8px;
+    }
+    .decode-main { font-size: 1.25rem; font-weight: bold; color: #48bb78; }
+    .decode-sub { font-size: 0.95rem; color: #cbd5e0; margin-top: 4px; }
+    .decode-warn { font-size: 0.9rem; color: #fc8181; margin-top: 4px; }
+
+    /* カメラ・操作部 */
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    button, select, input[type="file"] { border: 1px solid #505966; border-radius: 9px; background: #2a3039; color: #fff; padding: 10px 13px; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.primary { background: #1769aa; border-color: #287fbd; }
+    .file-label {
+      display: inline-flex; align-items: center; gap: 4px; border: 1px solid #505966; border-radius: 9px;
+      background: #2a3039; color: #fff; padding: 9px 12px; font: inherit; cursor: pointer;
+    }
+    .file-label input { display: none; }
+
+    #stage { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 55vh; margin: 0 auto; overflow: hidden; background:#050607; border:1px solid #424a55; border-radius:12px; touch-action:none; }
+    #video, #overlay { position:absolute; inset:0; width:100%; height:100%; }
+    #video { object-fit: contain; }
+    #overlay { pointer-events:none; }
+    #roiHit { position:absolute; border:2px solid #32d583; background:rgba(50,213,131,.08); display:none; touch-action:none; cursor:move; pointer-events:auto; }
+    #roiHit .handle { position:absolute; width:23px; height:23px; right:-3px; bottom:-3px; border-radius:5px; background:#32d583; border:2px solid #fff; cursor:nwse-resize; touch-action:none; }
     
-    input[type="file"] { display: none; }
+    .status { min-height:1.5em; color:#aeb9c5; font-size:.9rem; margin:8px 2px; }
+    .preview-box { margin-top: 10px; display: flex; gap: 10px; align-items: center; font-size: 0.85rem; color: #9ea9b5; }
+    .preview-box canvas { border: 1px solid #4a5568; background: #000; border-radius: 4px; max-height: 50px; }
   </style>
 </head>
 <body>
-<div class="app-container">
-  <div class="header">
-    <div class="top-bar">
-      <h1>印字OCR</h1>
-      <div class="btn-group">
-        <!-- カメラ開始 -->
-        <button id="startBtn" class="icon-btn btn-play" title="カメラ開始" aria-label="カメラ開始">
-          <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-        </button>
+<main>
+  <h1>印字コード読み取り・デコード</h1>
 
-        <!-- 停止 -->
-        <button id="stopBtn" class="icon-btn btn-pause" disabled title="停止" aria-label="停止">
-          <svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
-        </button>
-
-        <!-- 再スキャン -->
-        <button id="resumeBtn" class="icon-btn btn-resume" style="display:none;" title="再スキャン" aria-label="再スキャン">
-          <svg viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
-        </button>
-
-        <!-- スキャン（虫眼鏡） -->
-        <button id="fileScanBtn" class="icon-btn btn-scan" style="display:none;" title="枠内をスキャン" aria-label="枠内をスキャン">
-          <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-        </button>
-
-        <!-- 画像90度回転ボタン（↻） -->
-        <button id="rotateBtn" class="icon-btn btn-rotate" style="display:none;" title="画像を90度回転" aria-label="画像を90度回転">
-          <svg viewBox="0 0 24 24"><path d="M7.11 8.53 5.7 7.11C4.8 8.27 4.24 9.61 4.07 11h2.02c.14-.87.49-1.72 1.02-2.47zM6.09 13H4.07c.17 1.39.72 2.73 1.62 3.89l1.41-1.42c-.52-.75-.87-1.59-1.01-2.47zm1.01 5.32c1.16.9 2.51 1.44 3.9 1.61V17.9c-.87-.15-1.71-.49-2.46-1.03L7.1 18.32zM13 4.07V1L8.45 5.55 13 10V6.09c3.31.22 6 2.97 6 6.32 0 1.25-.4 2.45-1.12 3.44l1.44 1.44C20.31 15.77 21 14.18 21 12.41c0-4.42-3.58-8-8-8.34z"/></svg>
-        </button>
-
-        <!-- 画像ファイル選択 -->
-        <label class="icon-btn btn-folder" for="fileInput" title="画像ファイルを開く" aria-label="画像ファイルを開く">
-          <svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
-        </label>
-        <input type="file" id="fileInput" accept="image/*">
-
-        <!-- 方式切替 -->
-        <select id="mode" title="読み取り方式">
-          <option value="single">枠内</option>
-          <option value="multi">全体</option>
-        </select>
-      </div>
+  <!-- 入力・デコード結果表示部 -->
+  <section class="input-section">
+    <div class="input-row">
+      <select id="decadeSelect" class="decade-select" aria-label="年代選択"></select>
+      <div class="code-boxes" id="codeBoxes"></div>
+      <button id="clearInputBtn">クリア</button>
     </div>
 
-    <!-- 閾値スライダー＆前処理コントロールバー -->
-    <div class="filter-bar">
-      <select id="filterMode" title="前処理モード">
-        <option value="adaptive">適応二値化</option>
-        <option value="otsu">大津二値化</option>
-        <option value="bgremove">背景除去</option>
-        <option value="sharp">シャープ</option>
-        <option value="none">通常</option>
-      </select>
-
-      <!-- 白黒反転ボタン -->
-      <button id="invertBtn" class="icon-btn btn-sub" title="白黒反転（白文字印字用）" aria-label="白黒反転">🌓</button>
-
-      <!-- 閾値調整スライダー -->
-      <div class="slider-box" id="thresholdBox">
-        <span>閾値:</span>
-        <input type="range" id="thresholdSlider" min="-40" max="40" value="8" step="1">
-        <span id="thresholdVal">+8</span>
-      </div>
+    <div class="decode-card">
+      <div class="decode-main" id="decodeDate">日付未確定（3桁入力で確定）</div>
+      <div class="decode-sub" id="decodeDetail">年・月・日の入力をお待ちしています</div>
+      <div class="decode-warn" id="decodeWarn" style="display:none;"></div>
     </div>
+  </section>
+
+  <!-- カメラ・画像読み込み操作ツールバー -->
+  <div class="toolbar">
+    <button id="startBtn" class="primary">カメラ開始</button>
+    <button id="stopBtn" disabled>停止</button>
+    <select id="mode">
+      <option value="single">シングル（枠内のみ）</option>
+      <option value="multi">マルチ（画面全体）</option>
+    </select>
+    <button id="scanBtn" disabled>今すぐ読み取り</button>
+    <label class="file-label">
+      📁 画像ファイル読込
+      <input type="file" id="fileInput" accept="image/*">
+    </label>
   </div>
 
-  <!-- ステージ -->
   <div id="stage">
-    <div id="viewContent">
-      <video id="video" autoplay muted playsinline></video>
-      <img id="previewImg" alt="画像プレビュー">
-      <canvas id="overlay"></canvas>
-    </div>
-    <!-- 画面固定ROI枠 -->
-    <div id="roiHit" aria-label="枠を移動・拡縮">
-      <canvas id="roiPreviewCanvas"></canvas>
+    <video id="video" autoplay muted playsinline></video>
+    <canvas id="overlay"></canvas>
+    <div id="roiHit" aria-label="読み取り枠を移動・拡大縮小">
       <div class="handle"></div>
     </div>
   </div>
 
-  <!-- 下部ステータスバー -->
-  <div class="bottom-bar">
-    <div class="status-line">
-      <span class="status-text" id="status">準備完了。▶ または 📁 を選択</span>
-      <div class="sub-tools">
-        <button id="resetZoomBtn" class="icon-btn btn-sub" title="拡大リセット" style="display:none;">1:1</button>
-        <button id="resetRoiBtn" class="icon-btn btn-sub" title="枠位置リセット" style="display:none;">枠</button>
-      </div>
-    </div>
-    <div id="results" class="results-wrap"></div>
+  <div class="status" id="status">ルール設定・OCR準備中…</div>
+
+  <div class="preview-box">
+    <span>OCR前処理プレビュー:</span>
+    <canvas id="preprocessedCanvas"></canvas>
   </div>
-</div>
+</main>
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 (() => {
+  const STORAGE_KEY = 'fixed_code_ocr_rules';
+  const ROI_KEY = 'fixed_code_ocr_roi';
+
+  // --- デフォルトのフォールバック定義（初回オフライン用） ---
+  const DEFAULT_RULES = {
+    digits: [
+      { name: "年(1桁)", map: { "0":0, "1":1, "2":2, "3":3, "4":4, "5":5, "6":6, "7":7, "8":8, "9":9 } },
+      { name: "月(1桁)", map: { "A":1, "B":2, "C":3, "D":4, "E":5, "F":6, "G":7, "H":8, "I":9, "J":10, "K":11, "L":12 } },
+      {
+        name: "日(1桁)",
+        map: {
+          "1":1, "2":2, "3":3, "4":4, "5":5, "6":6, "7":7, "8":8, "9":9,
+          "A":10, "B":11, "C":12, "D":13, "E":14, "F":15, "G":16, "H":17, "I":18, "J":19, "K":20,
+          "L":21, "M":22, "N":23, "O":24, "P":25, "Q":26, "R":27, "S":28, "T":29, "U":30, "V":31
+        }
+      },
+      {
+        name: "時(1桁)",
+        map: {
+          "A":0, "B":1, "C":2, "D":3, "E":4, "F":5, "G":6, "H":7, "I":8, "J":9, "K":10, "L":11,
+          "M":12, "N":13, "O":14, "P":15, "Q":16, "R":17, "S":18, "T":19, "U":20, "V":21, "W":22, "X":23
+        }
+      },
+      { name: "分(1桁)", map: { "A":0, "B":10, "C":20, "D":30, "E":40, "F":50 } },
+      {
+        name: "ライン",
+        map: Object.fromEntries(Array.from({length: 26}, (_, i) => [String.fromCharCode(65 + i), `${String.fromCharCode(65 + i)}ライン`]))
+      }
+    ]
+  };
+
+  let activeRules = DEFAULT_RULES;
+  let codeInputs = [];
+
+  // --- DOM要素 ---
+  const decadeSelect = document.getElementById('decadeSelect');
+  const codeBoxes = document.getElementById('codeBoxes');
+  const clearInputBtn = document.getElementById('clearInputBtn');
+  const decodeDate = document.getElementById('decodeDate');
+  const decodeDetail = document.getElementById('decodeDetail');
+  const decodeWarn = document.getElementById('decodeWarn');
+
   const video = document.getElementById('video');
-  const previewImg = document.getElementById('previewImg');
   const stage = document.getElementById('stage');
-  const viewContent = document.getElementById('viewContent');
   const overlay = document.getElementById('overlay');
   const ctx = overlay.getContext('2d');
   const roiHit = document.getElementById('roiHit');
-  const roiPreviewCanvas = document.getElementById('roiPreviewCanvas');
-  const roiPreviewCtx = roiPreviewCanvas.getContext('2d');
   const modeSelect = document.getElementById('mode');
-  const filterSelect = document.getElementById('filterMode');
-  const invertBtn = document.getElementById('invertBtn');
-  const thresholdSlider = document.getElementById('thresholdSlider');
-  const thresholdVal = document.getElementById('thresholdVal');
   const statusEl = document.getElementById('status');
-  const resultsEl = document.getElementById('results');
   const startBtn = document.getElementById('startBtn');
   const stopBtn = document.getElementById('stopBtn');
-  const resumeBtn = document.getElementById('resumeBtn');
-  const fileScanBtn = document.getElementById('fileScanBtn');
-  const rotateBtn = document.getElementById('rotateBtn');
+  const scanBtn = document.getElementById('scanBtn');
   const fileInput = document.getElementById('fileInput');
-  const resetRoiBtn = document.getElementById('resetRoiBtn');
-  const resetZoomBtn = document.getElementById('resetZoomBtn');
+  const preCanvas = document.getElementById('preprocessedCanvas');
+  const preCtx = preCanvas.getContext('2d');
 
-  let stream = null, worker = null, scanTimer = null, busy = false;
-  let animFrameId = null;
-  let currentSourceType = 'none';
-  let loadedImageElement = null;
-  let rotatedImageCanvas = null; // 回転済みマスターCanvas
-  let currentRotationDeg = 0;   // 0, 90, 180, 270
-  let lastProcessedCanvas = null;
-  let lastDetectedItems = [];
-  let isInverted = false;
+  // --- 1. 年代コンボボックス生成（現在年 ±50年 / 10年刻み） ---
+  function initDecadeSelect() {
+    decadeSelect.innerHTML = '';
+    const curYear = new Date().getFullYear();
+    const curDecade = Math.floor(curYear / 10) * 10;
+    for (let y = curDecade - 50; y <= curDecade + 50; y += 10) {
+      const opt = document.createElement('option');
+      opt.value = y;
+      opt.textContent = `${y}年代`;
+      if (y === curDecade) opt.selected = true;
+      decadeSelect.appendChild(opt);
+    }
+  }
 
-  // ズーム＆パン
-  let zoom = 1, panX = 0, panY = 0;
-  const activePointers = new Map();
-  let initialPinchDist = 0, initialZoom = 1, panStart = { x: 0, y: 0, px: 0, py: 0 };
+  // --- 2. JSONルールに基づくテキストボックス動的生成 ---
+  function renderCodeBoxes() {
+    codeBoxes.innerHTML = '';
+    codeInputs = [];
+    activeRules.digits.forEach((digit, idx) => {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'code-input';
+      input.maxLength = 1;
+      input.placeholder = digit.name[0];
+      input.inputMode = idx === 0 ? 'numeric' : 'text';
+      input.dataset.idx = idx;
 
-  const defaultRoi = { x: .15, y: .35, w: .70, h: .25 };
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && !input.value && idx > 0) {
+          codeInputs[idx - 1].focus();
+        }
+      });
+
+      input.addEventListener('input', () => {
+        let val = input.value.trim().toUpperCase();
+        if (!val) { updateDecode(); return; }
+        const char = val.slice(-1);
+        const allowed = digit.map;
+
+        if (char in allowed) {
+          input.value = char;
+          input.classList.remove('invalid');
+          updateDecode();
+          if (idx < codeInputs.length - 1) {
+            codeInputs[idx + 1].focus();
+            codeInputs[idx + 1].select();
+          }
+        } else {
+          input.value = '';
+          input.classList.add('invalid');
+          setTimeout(() => input.classList.remove('invalid'), 300);
+          updateDecode();
+        }
+      });
+
+      input.addEventListener('focus', () => input.select());
+      codeBoxes.appendChild(input);
+      codeInputs.push(input);
+    });
+    updateDecode();
+  }
+
+  // --- 3. JSONルールのローカルキャッシュ・同期処理 ---
+  async function loadAndSyncRules() {
+    // ローカルストレージから既存キャッシュ読み込み
+    const cached = localStorage.getItem(STORAGE_KEY);
+    if (cached) {
+      try {
+        activeRules = JSON.parse(cached);
+      } catch (_) {}
+    }
+    renderCodeBoxes();
+
+    // ネットワーク経由で最新JSON確認（オフライン時は自然にスキップ）
+    try {
+      const res = await fetch('code_rules.json', { cache: 'no-cache' });
+      if (res.ok) {
+        const fresh = await res.json();
+        if (fresh && Array.isArray(fresh.digits)) {
+          activeRules = fresh;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+          renderCodeBoxes();
+        }
+      }
+    } catch (_) {
+      // ネットワーク未接続でもlocalStorageのデータで継続
+    }
+  }
+
+  // --- 4. デコード・バリデーション処理 ---
+  function updateDecode() {
+    const baseYear = Number(decadeSelect.value);
+    const chars = codeInputs.map(i => i.value.trim().toUpperCase());
+    decodeWarn.style.display = 'none';
+
+    if (!chars[0] || !chars[1] || !chars[2]) {
+      decodeDate.textContent = '日付未確定（3桁入力で確定）';
+      decodeDetail.textContent = '年・月・日の入力をお待ちしています';
+      return;
+    }
+
+    const yVal = activeRules.digits[0].map[chars[0]];
+    const mVal = activeRules.digits[1].map[chars[1]];
+    const dVal = activeRules.digits[2].map[chars[2]];
+
+    const fullYear = baseYear + yVal;
+    const dateStr = `${fullYear}/${String(mVal).padStart(2,'0')}/${String(dVal).padStart(2,'0')}`;
+
+    const check = new Date(fullYear, mVal - 1, dVal);
+    const isReal = (check.getFullYear() === fullYear && check.getMonth() === mVal - 1 && check.getDate() === dVal);
+
+    if (!isReal) {
+      decodeDate.textContent = dateStr + ' (無効な日付)';
+      decodeWarn.textContent = `※ ${fullYear}年${mVal}月に ${dVal}日は存在しません。`;
+      decodeWarn.style.display = 'block';
+    } else {
+      decodeDate.textContent = dateStr;
+    }
+
+    const hVal = (chars[3] && activeRules.digits[3]) ? activeRules.digits[3].map[chars[3]] : null;
+    const minVal = (chars[4] && activeRules.digits[4]) ? activeRules.digits[4].map[chars[4]] : null;
+    const lineVal = (chars[5] && activeRules.digits[5]) ? activeRules.digits[5].map[chars[5]] : null;
+
+    let timeText = '--:--';
+    if (hVal !== null && minVal !== null) {
+      timeText = `${String(hVal).padStart(2,'0')}:${String(minVal).padStart(2,'0')}`;
+    } else if (hVal !== null) {
+      timeText = `${String(hVal).padStart(2,'0')}:--`;
+    }
+
+    const lineText = lineVal !== null ? lineVal : 'ライン未確定';
+    decodeDetail.textContent = `時刻: ${timeText} ／ ${lineText}`;
+  }
+
+  decadeSelect.addEventListener('change', updateDecode);
+  clearInputBtn.addEventListener('click', () => {
+    codeInputs.forEach(i => i.value = '');
+    if (codeInputs[0]) codeInputs[0].focus();
+    updateDecode();
+  });
+
+  // --- 5. 画像前処理ロジック（大津の二値化＋コントラスト強調） ---
+  function preprocessCanvas(srcCanvas) {
+    const w = srcCanvas.width;
+    const h = srcCanvas.height;
+    preCanvas.width = w;
+    preCanvas.height = h;
+
+    preCtx.drawImage(srcCanvas, 0, 0);
+    const imgData = preCtx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+
+    // グレースケール化 & ヒストグラム生成
+    const hist = new Array(256).fill(0);
+    for (let i = 0; i < d.length; i += 4) {
+      const v = Math.round(0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2]);
+      d[i] = d[i+1] = d[i+2] = v;
+      hist[v]++;
+    }
+
+    // 大津の二値化による最適しきい値の計算
+    const total = w * h;
+    let sum = 0;
+    for (let t = 0; t < 256; t++) sum += t * hist[t];
+    let sumB = 0, wB = 0, varMax = 0, threshold = 128;
+    for (let t = 0; t < 256; t++) {
+      wB += hist[t];
+      if (wB === 0) continue;
+      const wF = total - wB;
+      if (wF === 0) break;
+      sumB += t * hist[t];
+      const mB = sumB / wB;
+      const mF = (sum - sumB) / wF;
+      const varBetween = wB * wF * Math.pow(mB - mF, 2);
+      if (varBetween > varMax) {
+        varMax = varBetween;
+        threshold = t;
+      }
+    }
+
+    // 二値化適用
+    for (let i = 0; i < d.length; i += 4) {
+      const val = d[i] >= threshold ? 255 : 0;
+      d[i] = d[i+1] = d[i+2] = val;
+    }
+
+    preCtx.putImageData(imgData, 0, 0);
+    return preCanvas;
+  }
+
+  // --- 6. OCR結果の代入判定 ---
+  function applyOcrResult(rawText) {
+    const clean = String(rawText || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (clean.length < 3) return false;
+
+    // 候補文字から先頭から照合
+    let matchCount = 0;
+    for (let i = 0; i < Math.min(clean.length, codeInputs.length); i++) {
+      const ch = clean[i];
+      if (ch in activeRules.digits[i].map) {
+        codeInputs[i].value = ch;
+        matchCount++;
+      } else {
+        break;
+      }
+    }
+    if (matchCount >= 3) {
+      updateDecode();
+      return true;
+    }
+    return false;
+  }
+
+  // --- 7. カメラ・静止画OCR ---
+  let stream = null, worker = null, timer = null, busy = false;
+  const defaultRoi = { x: .25, y: .38, w: .50, h: .20 };
   let roi = loadRoi();
-  let roiPointerAction = null;
+  let pointerAction = null;
 
   function loadRoi() {
     try {
-      const v = JSON.parse(localStorage.getItem('fixedCodeOcrRoi'));
-      if (v && [v.x,v.y,v.w,v.h].every(Number.isFinite)) return clampRoi(v);
+      const v = JSON.parse(localStorage.getItem(ROI_KEY));
+      if (v && [v.x,v.y,v.w,v.h].every(Number.isFinite)) return v;
     } catch (_) {}
-    return {...defaultRoi};
+    return { ...defaultRoi };
   }
-  function clampRoi(v) {
-    const w = Math.max(.10, Math.min(.95, v.w));
-    const h = Math.max(.06, Math.min(.90, v.h));
-    return { w, h, x: Math.max(0, Math.min(1-w, v.x)), y: Math.max(0, Math.min(1-h, v.y)) };
-  }
-  function saveRoi() { localStorage.setItem('fixedCodeOcrRoi', JSON.stringify(roi)); }
+  function saveRoi() { localStorage.setItem(ROI_KEY, JSON.stringify(roi)); }
 
-  function applyTransform() {
-    viewContent.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
-    resetZoomBtn.style.display = (zoom !== 1 || panX !== 0 || panY !== 0) ? 'inline-flex' : 'none';
-  }
-
-  function resetTransform() {
-    zoom = 1; panX = 0; panY = 0;
-    applyTransform();
-  }
-
-  // ソースの有効な横幅・高さを取得
-  function getSourceDimensions() {
-    if (currentSourceType === 'camera') {
-      return { w: video.videoWidth || 1, h: video.videoHeight || 1 };
-    } else if (currentSourceType === 'image' && rotatedImageCanvas) {
-      return { w: rotatedImageCanvas.width, h: rotatedImageCanvas.height };
-    }
-    return { w: 1, h: 1 };
-  }
-
-  function baseLayout() {
+  function layout() {
     const sw = stage.clientWidth, sh = stage.clientHeight;
-    const dims = getSourceDimensions();
-    const vw = dims.w, vh = dims.h;
+    const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
     const scale = Math.min(sw / vw, sh / vh);
     const rw = vw * scale, rh = vh * scale;
     return { sw, sh, vw, vh, scale, ox:(sw-rw)/2, oy:(sh-rh)/2, rw, rh };
   }
-
   function syncCanvas() {
     const dpr = window.devicePixelRatio || 1;
     const w = stage.clientWidth, h = stage.clientHeight;
-    overlay.width = Math.round(w * dpr); overlay.height = Math.round(h * dpr);
-    overlay.style.width = w + 'px'; overlay.style.height = h + 'px';
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawOverlay(lastDetectedItems);
+    overlay.width = Math.round(w*dpr); overlay.height = Math.round(h*dpr);
+    overlay.style.width = w+'px'; overlay.style.height = h+'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
   }
-
-  function drawOverlay(boxes=[]) {
-    const w = stage.clientWidth, h = stage.clientHeight;
-    ctx.clearRect(0, 0, w, h);
-    if (!boxes || !boxes.length) return;
-
-    const l = baseLayout();
-    boxes.forEach(b => {
-      const x = l.ox + b.x * l.scale;
-      const y = l.oy + b.y * l.scale;
-      const bw = b.w * l.scale;
-      const bh = b.h * l.scale;
-
-      ctx.strokeStyle = '#ffd34e';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(x, y, bw, bh);
-
-      const mainText = b.code;
-      const subText = b.dateText;
-
-      ctx.font = 'bold 16px system-ui, sans-serif';
-      const m1 = ctx.measureText(mainText);
-      ctx.font = 'bold 13px system-ui, sans-serif';
-      const m2 = ctx.measureText(subText);
-
-      const plateW = Math.max(m1.width, m2.width) + 20;
-      const plateH = 44;
-      const plateY = Math.min(h - plateH - 4, y + bh + 4);
-
-      ctx.fillStyle = 'rgba(15, 20, 25, 0.88)';
-      ctx.fillRect(x, plateY, plateW, plateH);
-      ctx.strokeStyle = '#ffd34e';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x, plateY, plateW, plateH);
-
-      ctx.fillStyle = '#ffd34e';
-      ctx.font = 'bold 16px system-ui, sans-serif';
-      ctx.fillText(mainText, x + 8, plateY + 18);
-
-      ctx.fillStyle = '#a7f3d0';
-      ctx.font = 'bold 13px system-ui, sans-serif';
-      ctx.fillText(subText, x + 8, plateY + 36);
-    });
-  }
-
   function placeRoi() {
-    const isReady = (currentSourceType === 'camera' && video.srcObject) || (currentSourceType === 'image' && rotatedImageCanvas);
-    const isSingle = modeSelect.value === 'single';
-    const sw = stage.clientWidth, sh = stage.clientHeight;
-    roiHit.style.left = (roi.x * sw) + 'px';
-    roiHit.style.top = (roi.y * sh) + 'px';
-    roiHit.style.width = (roi.w * sw) + 'px';
-    roiHit.style.height = (roi.h * sh) + 'px';
-    roiHit.style.display = (isSingle && isReady) ? 'block' : 'none';
-    resetRoiBtn.style.display = isSingle ? 'inline-flex' : 'none';
-  }
-
-  // 画像回転生成（EXIFや縦向き対応）
-  function buildRotatedImageCanvas(imageElem, deg) {
-    const c = document.createElement('canvas');
-    const rad = (deg * Math.PI) / 180;
-    const is90 = deg === 90 || deg === 270;
-    const nw = is90 ? imageElem.naturalHeight : imageElem.naturalWidth;
-    const nh = is90 ? imageElem.naturalWidth : imageElem.naturalHeight;
-
-    c.width = nw;
-    c.height = nh;
-    const cctx = c.getContext('2d');
-    cctx.translate(nw / 2, nh / 2);
-    cctx.rotate(rad);
-    cctx.drawImage(imageElem, -imageElem.naturalWidth / 2, -imageElem.naturalHeight / 2);
-
-    return c;
-  }
-
-  function rotateImage() {
-    if (currentSourceType !== 'image' || !loadedImageElement) return;
-    currentRotationDeg = (currentRotationDeg + 90) % 360;
-    rotatedImageCanvas = buildRotatedImageCanvas(loadedImageElement, currentRotationDeg);
-    previewImg.src = rotatedImageCanvas.toDataURL('image/jpeg', 0.95);
-    resetTransform();
-    syncCanvas();
-    placeRoi();
-    statusEl.textContent = `画像を ${currentRotationDeg}° 回転しました。文字が水平になる向きで 🔍 を押してください`;
-  }
-
-  // Canvasを指定角度で回転するヘルパー（多方向オートOCR用）
-  function rotateCanvas(srcCanvas, deg) {
-    if (deg === 0) return srcCanvas;
-    const c = document.createElement('canvas');
-    const rad = (deg * Math.PI) / 180;
-    const is90 = deg === 90 || deg === 270;
-    const nw = is90 ? srcCanvas.height : srcCanvas.width;
-    const nh = is90 ? srcCanvas.width : srcCanvas.height;
-
-    c.width = nw;
-    c.height = nh;
-    const cctx = c.getContext('2d');
-    cctx.translate(nw / 2, nh / 2);
-    cctx.rotate(rad);
-    cctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
-    return c;
-  }
-
-  // ==========================================
-  // 前処理・二値化エンジン
-  // ==========================================
-  function applyImageFilter(sourceCanvas, filterType, thresholdOffset, invert) {
-    if (filterType === 'none' && !invert) return sourceCanvas;
-
-    const w = sourceCanvas.width, h = sourceCanvas.height;
-    const destCanvas = document.createElement('canvas');
-    destCanvas.width = w; destCanvas.height = h;
-    const dctx = destCanvas.getContext('2d');
-    dctx.drawImage(sourceCanvas, 0, 0);
-
-    const imgData = dctx.getImageData(0, 0, w, h);
-    const d = imgData.data;
-
-    const gray = new Uint8Array(w * h);
-    for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-      gray[p] = (d[i] * 77 + d[i+1] * 150 + d[i+2] * 29) >> 8;
-    }
-
-    if (filterType === 'adaptive') {
-      const integral = new Int32Array((w + 1) * (h + 1));
-      for (let y = 0; y < h; y++) {
-        let sum = 0;
-        for (let x = 0; x < w; x++) {
-          sum += gray[y * w + x];
-          integral[(y + 1) * (w + 1) + (x + 1)] = integral[y * (w + 1) + (x + 1)] + sum;
-        }
-      }
-
-      const win = Math.max(8, Math.floor(Math.min(w, h) / 10));
-      const C = Number(thresholdOffset);
-
-      for (let y = 0; y < h; y++) {
-        const y0 = Math.max(0, y - win), y1 = Math.min(h, y + win);
-        for (let x = 0; x < w; x++) {
-          const x0 = Math.max(0, x - win), x1 = Math.min(w, x + win);
-          const count = (x1 - x0) * (y1 - y0);
-          const sum = integral[y1 * (w + 1) + x1] - integral[y0 * (w + 1) + x1] - integral[y1 * (w + 1) + x0] + integral[y0 * (w + 1) + x0];
-          const threshold = (sum / count) - C;
-          let val = gray[y * w + x] < threshold ? 0 : 255;
-          if (invert) val = 255 - val;
-          const idx = (y * w + x) * 4;
-          d[idx] = d[idx+1] = d[idx+2] = val;
-        }
-      }
-
-    } else if (filterType === 'otsu') {
-      const hist = new Int32Array(256);
-      for (let i = 0; i < gray.length; i++) hist[gray[i]]++;
-      const total = gray.length;
-      let sum = 0;
-      for (let t = 0; t < 256; t++) sum += t * hist[t];
-
-      let sumB = 0, wB = 0, wF = 0, varMax = 0, otsuThresh = 128;
-      for (let t = 0; t < 256; t++) {
-        wB += hist[t];
-        if (wB === 0) continue;
-        wF = total - wB;
-        if (wF === 0) break;
-        sumB += t * hist[t];
-        const mB = sumB / wB;
-        const mF = (sum - sumB) / wF;
-        const varBetween = wB * wF * (mB - mF) * (mB - mF);
-        if (varBetween > varMax) {
-          varMax = varBetween;
-          otsuThresh = t;
-        }
-      }
-
-      const finalThresh = Math.max(0, Math.min(255, otsuThresh - Number(thresholdOffset)));
-      for (let i = 0; i < gray.length; i++) {
-        let val = gray[i] < finalThresh ? 0 : 255;
-        if (invert) val = 255 - val;
-        const idx = i * 4;
-        d[idx] = d[idx+1] = d[idx+2] = val;
-      }
-
-    } else if (filterType === 'bgremove') {
-      const win = Math.max(6, Math.floor(Math.min(w, h) / 16));
-      for (let y = 0; y < h; y++) {
-        const y0 = Math.max(0, y - win), y1 = Math.min(h - 1, y + win);
-        for (let x = 0; x < w; x++) {
-          const x0 = Math.max(0, x - win), x1 = Math.min(w - 1, x + win);
-          const bgMean = (gray[y0*w+x0] + gray[y0*w+x1] + gray[y1*w+x0] + gray[y1*w+x1]) >> 2;
-          let diff = (gray[y * w + x] - bgMean) * 2.5 + 128 - Number(thresholdOffset);
-          diff = Math.max(0, Math.min(255, diff));
-          if (invert) diff = 255 - diff;
-          const idx = (y * w + x) * 4;
-          d[idx] = d[idx+1] = d[idx+2] = diff;
-        }
-      }
-
-    } else if (filterType === 'sharp') {
-      const temp = new Uint8Array(gray);
-      for (let y = 1; y < h - 1; y++) {
-        for (let x = 1; x < w - 1; x++) {
-          const c = temp[y * w + x];
-          const laplacian = c * 5 - temp[(y-1)*w + x] - temp[(y+1)*w + x] - temp[y*w + (x-1)] - temp[y*w + (x+1)];
-          let val = Math.max(0, Math.min(255, laplacian));
-          if (invert) val = 255 - val;
-          const idx = (y * w + x) * 4;
-          d[idx] = d[idx+1] = d[idx+2] = val;
-        }
-      }
-    } else {
-      if (invert) {
-        for (let i = 0; i < d.length; i += 4) {
-          d[i] = 255 - d[i];
-          d[i+1] = 255 - d[i+1];
-          d[i+2] = 255 - d[i+2];
-        }
-      }
-    }
-
-    dctx.putImageData(imgData, 0, 0);
-    return destCanvas;
-  }
-
-  function prepareOcrCanvas(rawCroppedCanvas) {
-    const minHeight = 72;
-    const scale = Math.max(1, Math.min(4, minHeight / rawCroppedCanvas.height));
-    const pad = 24;
-
-    const w = Math.round(rawCroppedCanvas.width * scale);
-    const h = Math.round(rawCroppedCanvas.height * scale);
-
-    const out = document.createElement('canvas');
-    out.width = w + pad * 2;
-    out.height = h + pad * 2;
-    const octx = out.getContext('2d');
-
-    octx.fillStyle = '#ffffff';
-    octx.fillRect(0, 0, out.width, out.height);
-    octx.imageSmoothingEnabled = false;
-    octx.drawImage(rawCroppedCanvas, pad, pad, w, h);
-
-    return { canvas: out, pad, scale };
-  }
-
-  function getCropArea(sourceWidth, sourceHeight) {
-    const l = baseLayout();
-    const sw = stage.clientWidth, sh = stage.clientHeight;
-    const cx = sw / 2, cy = sh / 2;
-
-    const rx = roi.x * sw, ry = roi.y * sh;
-    const rw = roi.w * sw, rh = roi.h * sh;
-
-    const invX1 = (rx - cx - panX) / zoom + cx;
-    const invY1 = (ry - cy - panY) / zoom + cy;
-    const invX2 = (rx + rw - cx - panX) / zoom + cx;
-    const invY2 = (ry + rh - cy - panY) / zoom + cy;
-
-    const imgX = (invX1 - l.ox) / l.scale;
-    const imgY = (invY1 - l.oy) / l.scale;
-    const imgW = (invX2 - invX1) / l.scale;
-    const imgH = (invY2 - invY1) / l.scale;
-
-    const sx = Math.max(0, Math.min(sourceWidth - 1, Math.round(imgX)));
-    const sy = Math.max(0, Math.min(sourceHeight - 1, Math.round(imgY)));
-    const swCut = Math.max(1, Math.min(sourceWidth - sx, Math.round(imgW)));
-    const shCut = Math.max(1, Math.min(sourceHeight - sy, Math.round(imgH)));
-
-    return { sx, sy, swCut, shCut };
-  }
-
-  // 枠内前処理プレビュー（60fps駆動）
-  const roiTempCanvas = document.createElement('canvas');
-  function updateRoiPreviewLoop() {
-    const isReady = (currentSourceType === 'camera' && video.srcObject && video.readyState >= 2 && !video.paused) || (currentSourceType === 'image' && rotatedImageCanvas);
-    
-    if (isReady && modeSelect.value === 'single') {
-      const sw = Math.round(roi.w * stage.clientWidth);
-      const sh = Math.round(roi.h * stage.clientHeight);
-
-      if (sw > 0 && sh > 0) {
-        if (roiPreviewCanvas.width !== sw || roiPreviewCanvas.height !== sh) {
-          roiPreviewCanvas.width = sw;
-          roiPreviewCanvas.height = sh;
-        }
-        roiPreviewCanvas.style.display = 'block';
-
-        const sourceDrawable = currentSourceType === 'camera' ? video : rotatedImageCanvas;
-        const dims = getSourceDimensions();
-
-        const crop = getCropArea(dims.w, dims.h);
-
-        roiTempCanvas.width = crop.swCut;
-        roiTempCanvas.height = crop.shCut;
-        roiTempCanvas.getContext('2d').drawImage(sourceDrawable, crop.sx, crop.sy, crop.swCut, crop.shCut, 0, 0, crop.swCut, crop.shCut);
-
-        const filtered = applyImageFilter(roiTempCanvas, filterSelect.value, thresholdSlider.value, isInverted);
-        roiPreviewCtx.clearRect(0, 0, sw, sh);
-        roiPreviewCtx.drawImage(filtered, 0, 0, sw, sh);
-      }
-    } else {
-      roiPreviewCanvas.style.display = 'none';
-    }
-
-    animFrameId = requestAnimationFrame(updateRoiPreviewLoop);
-  }
-
-  function decode(raw) {
-    const code = String(raw||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-    if (code.length!==6) return null;
-    const yearDigit=code[0];
-    const month=code.charCodeAt(1)-64;
-    const dayChar=code[2];
-    const day=/^[1-9]$/.test(dayChar) ? Number(dayChar) : (/^[A-V]$/.test(dayChar) ? dayChar.charCodeAt(0)-55 : NaN);
-    const hour=code.charCodeAt(3)-65;
-    const minute=code.charCodeAt(4)-65;
-    if (!/^[0-9]$/.test(yearDigit) || month<1 || month>12 || !Number.isFinite(day) || day<1 || day>31 || hour<0 || hour>23 || minute<0 || minute>5) return null;
-    const year=2020+Number(yearDigit);
-    const dateText=`${year}/${String(month).padStart(2,'0')}/${String(day).padStart(2,'0')} ${String(hour).padStart(2,'0')}:${String(minute*10).padStart(2,'0')}`;
-    return { code, dateText, line:code[5] };
-  }
-
-  function normalizeCandidate(s) {
-    let code = String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-    if (code.length!==6) return null;
-    if (code[1]==='1') code=code[0]+'I'+code.slice(2);
-    return decode(code);
-  }
-
-  function extractCandidates(data, cropOffset={x:0,y:0}, scaleRatio=1, padOffset={x:0,y:0}) {
-    const found=[];
-    const add=(text,bb)=>{
-      const d=normalizeCandidate(text);
-      if (!d || !bb) return;
-      const origX = cropOffset.x + (bb.x0 - padOffset.x) / scaleRatio;
-      const origY = cropOffset.y + (bb.y0 - padOffset.y) / scaleRatio;
-      const origW = (bb.x1 - bb.x0) / scaleRatio;
-      const origH = (bb.y1 - bb.y0) / scaleRatio;
-
-      if (found.some(x=>x.code===d.code && Math.abs(x.x-origX)<25 && Math.abs(x.y-origY)<25)) return;
-      found.push({ ...d, x:origX, y:origY, w:Math.max(1,origW), h:Math.max(1,origH) });
-    };
-    for (const line of (data.lines||[])) {
-      add(line.text,line.bbox);
-      for (const word of (line.words||[])) add(word.text,word.bbox);
-    }
-    for (const word of (data.words||[])) add(word.text,word.bbox);
-    return found;
-  }
-
-  function showResults(items) {
-    resultsEl.replaceChildren();
-    if (!items.length) return;
-
-    items.forEach((item)=>{
-      const pill = document.createElement('div'); pill.className='result-pill';
-      const info = document.createElement('div'); info.className='result-info';
-      const strong = document.createElement('strong'); strong.textContent = item.code;
-      const span = document.createElement('span'); span.textContent = `${item.dateText} (${item.line}ライン)`;
-      info.append(strong, span);
-
-      const saveBtn = document.createElement('button');
-      saveBtn.className = 'icon-btn btn-save';
-      saveBtn.title = '枠・文字入り画像を保存';
-      saveBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>';
-      saveBtn.onclick = () => saveAnnotatedImage(item.code);
-
-      pill.append(info, saveBtn);
-      resultsEl.append(pill);
-    });
-  }
-
-  function saveAnnotatedImage(code) {
-    if (!lastProcessedCanvas) return;
-    lastProcessedCanvas.toBlob(blob => {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      const now = new Date();
-      const timestamp = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}${String(now.getSeconds()).padStart(2,'0')}`;
-      a.href = url;
-      a.download = `code_${code}_${timestamp}.jpg`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }, 'image/jpeg', 0.95);
+    const l = layout();
+    const r = { x:l.ox+roi.x*l.rw, y:l.oy+roi.y*l.rh, w:roi.w*l.rw, h:roi.h*l.rh };
+    roiHit.style.left=r.x+'px'; roiHit.style.top=r.y+'px';
+    roiHit.style.width=r.w+'px'; roiHit.style.height=r.h+'px';
+    roiHit.style.display = modeSelect.value === 'single' && video.srcObject ? 'block' : 'none';
   }
 
   async function ensureWorker() {
     if (worker) return;
-    if (!window.Tesseract) throw new Error('Tesseract.js読込エラー');
-    statusEl.textContent = 'OCR準備中…';
+    statusEl.textContent = 'OCRエンジン準備中…';
     worker = await Tesseract.createWorker('eng', 1);
     await worker.setParameters({
       tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',
-      preserve_interword_spaces: '1'
+      preserve_interword_spaces: '0'
     });
   }
 
-  function renderAnnotationsToCanvas(canvas, items) {
-    const actx = canvas.getContext('2d');
-    const scale = Math.max(1, canvas.width / 900);
-
-    items.forEach(b => {
-      actx.strokeStyle = '#ffd34e';
-      actx.lineWidth = Math.round(4 * scale);
-      actx.strokeRect(b.x, b.y, b.w, b.h);
-
-      const mainText = b.code;
-      const subText = b.dateText;
-
-      actx.font = `bold ${Math.round(24 * scale)}px system-ui, sans-serif`;
-      const m1 = actx.measureText(mainText);
-      actx.font = `bold ${Math.round(18 * scale)}px system-ui, sans-serif`;
-      const m2 = actx.measureText(subText);
-
-      const plateW = Math.max(m1.width, m2.width) + (24 * scale);
-      const plateH = 58 * scale;
-      const plateY = Math.min(canvas.height - plateH - 8, b.y + b.h + (6 * scale));
-
-      actx.fillStyle = 'rgba(15, 20, 25, 0.90)';
-      actx.fillRect(b.x, plateY, plateW, plateH);
-      actx.strokeStyle = '#ffd34e';
-      actx.lineWidth = Math.round(1.5 * scale);
-      actx.strokeRect(b.x, plateY, plateW, plateH);
-
-      actx.fillStyle = '#ffd34e';
-      actx.font = `bold ${Math.round(24 * scale)}px system-ui, sans-serif`;
-      actx.fillText(mainText, b.x + (12 * scale), plateY + (26 * scale));
-
-      actx.fillStyle = '#a7f3d0';
-      actx.font = `bold ${Math.round(18 * scale)}px system-ui, sans-serif`;
-      actx.fillText(subText, b.x + (12 * scale), plateY + (50 * scale));
-    });
+  function getCroppedVideoCanvas() {
+    const l = layout();
+    const sx = Math.round(roi.x * l.vw), sy = Math.round(roi.y * l.vh);
+    const sw = Math.max(1, Math.round(roi.w * l.vw)), sh = Math.max(1, Math.round(roi.h * l.vh));
+    const c = document.createElement('canvas');
+    c.width = sw; c.height = sh;
+    c.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
+    return c;
   }
 
-  // スキャン処理（縦横多方向自動検出対応）
   async function scan() {
-    if (busy || currentSourceType === 'none') return;
-    if (currentSourceType === 'camera' && (!video.srcObject || video.readyState < 2)) return;
+    if (busy || !video.srcObject || video.readyState < 2) return;
     busy = true;
-
     try {
       await ensureWorker();
-      const dims = getSourceDimensions();
-      const sourceWidth = dims.w, sourceHeight = dims.h;
-      const sourceDrawable = currentSourceType === 'camera' ? video : rotatedImageCanvas;
-
-      const fullCanvas = document.createElement('canvas');
-      fullCanvas.width = sourceWidth; fullCanvas.height = sourceHeight;
-      fullCanvas.getContext('2d').drawImage(sourceDrawable, 0, 0, sourceWidth, sourceHeight);
-
-      let ocrInputCanvas, cropOffset = {x:0, y:0}, scaleRatio = 1, padOffset = {x:0, y:0};
-
-      if (modeSelect.value === 'single') {
-        const crop = getCropArea(sourceWidth, sourceHeight);
-        const cropCanvas = document.createElement('canvas');
-        cropCanvas.width = crop.swCut; cropCanvas.height = crop.shCut;
-        cropCanvas.getContext('2d').drawImage(fullCanvas, crop.sx, crop.sy, crop.swCut, crop.shCut, 0, 0, crop.swCut, crop.shCut);
-
-        const filtered = applyImageFilter(cropCanvas, filterSelect.value, thresholdSlider.value, isInverted);
-        const prep = prepareOcrCanvas(filtered);
-        ocrInputCanvas = prep.canvas;
-        scaleRatio = prep.scale;
-        padOffset = { x: prep.pad, y: prep.pad };
-        cropOffset = { x: crop.sx, y: crop.sy };
-      } else {
-        const filtered = applyImageFilter(fullCanvas, filterSelect.value, thresholdSlider.value, isInverted);
-        ocrInputCanvas = filtered;
-      }
-
-      statusEl.textContent = 'スキャン中…';
+      const rawSource = modeSelect.value === 'single' ? getCroppedVideoCanvas() : video;
       
-      // 1. 通常の向きで認識
-      let res = await worker.recognize(ocrInputCanvas);
-      let items = extractCandidates(res.data, cropOffset, scaleRatio, padOffset);
+      // 一時Canvasへ描き写して前処理
+      const srcCanvas = document.createElement('canvas');
+      srcCanvas.width = rawSource.videoWidth || rawSource.width;
+      srcCanvas.height = rawSource.videoHeight || rawSource.height;
+      srcCanvas.getContext('2d').drawImage(rawSource, 0, 0);
 
-      // 2. もし未検出で縦向きの疑いがある場合、自動で90° / 270°回転させてフォールバック照合
-      if (items.length === 0 && modeSelect.value === 'single') {
-        const rot90 = rotateCanvas(ocrInputCanvas, 90);
-        res = await worker.recognize(rot90);
-        items = extractCandidates(res.data, cropOffset, scaleRatio, padOffset);
-      }
-      if (items.length === 0 && modeSelect.value === 'single') {
-        const rot270 = rotateCanvas(ocrInputCanvas, 270);
-        res = await worker.recognize(rot270);
-        items = extractCandidates(res.data, cropOffset, scaleRatio, padOffset);
-      }
+      const processedCanvas = preprocessCanvas(srcCanvas);
 
-      if (items.length > 0) {
-        lastDetectedItems = items;
-        if (currentSourceType === 'camera') {
-          pauseScanning();
-          resumeBtn.style.display = 'inline-flex';
-        }
-        renderAnnotationsToCanvas(fullCanvas, items);
-        lastProcessedCanvas = fullCanvas;
-        showResults(items);
-        drawOverlay(items);
-        statusEl.textContent = `認識成功（${items.length}件）⤓ で保存`;
+      statusEl.textContent = '読み取り中…';
+      const { data } = await worker.recognize(processedCanvas);
+
+      if (applyOcrResult(data.text)) {
+        statusEl.textContent = `認識完了: ${data.text.trim()}`;
       } else {
-        if (currentSourceType === 'camera') {
-          drawOverlay([]);
-          statusEl.textContent = 'スキャン中（0.5秒間隔）…';
-        } else {
-          statusEl.textContent = '未検出（↻ ボタンで文字を横向きに回転してみてください）';
-        }
+        statusEl.textContent = '有効なコードを認識できませんでした。';
       }
     } catch(err) {
-      statusEl.textContent = 'エラー：' + (err.message || err);
+      statusEl.textContent = 'エラー: ' + (err.message || err);
     } finally {
       busy = false;
     }
   }
 
-  function pauseScanning() {
-    if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
-    if (video.srcObject && !video.paused) video.pause();
-  }
-
-  function resumeScanning() {
-    resumeBtn.style.display = 'none';
-    resultsEl.replaceChildren();
-    lastDetectedItems = [];
-    lastProcessedCanvas = null;
-    drawOverlay([]);
-    if (video.srcObject && video.paused) video.play();
-    statusEl.textContent = 'スキャン中（0.5秒間隔）…';
-    if (scanTimer) clearInterval(scanTimer);
-    scanTimer = setInterval(scan, 500);
-    scan();
-  }
+  // 静止画ファイル読込時の処理
+  fileInput.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    statusEl.textContent = '画像ファイルを読み込み中…';
+    const img = new Image();
+    img.onload = async () => {
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      c.getContext('2d').drawImage(img, 0, 0);
+      const processed = preprocessCanvas(c);
+      await ensureWorker();
+      statusEl.textContent = 'OCR解析中…';
+      const { data } = await worker.recognize(processed);
+      if (applyOcrResult(data.text)) {
+        statusEl.textContent = `ファイル読み取り成功: ${data.text.trim()}`;
+      } else {
+        statusEl.textContent = 'ファイルから有効なコードを認識できませんでした。';
+      }
+    };
+    img.src = URL.createObjectURL(file);
+  });
 
   async function startCamera() {
-    stopCurrentMode();
     try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('HTTPSが必要です');
-      stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } },
+        audio: false
+      });
       video.srcObject = stream;
       await video.play();
-
-      currentSourceType = 'camera';
-      video.style.display = 'block';
-      previewImg.style.display = 'none';
-
-      startBtn.disabled = true;
-      stopBtn.disabled = false;
-      resumeBtn.style.display = 'none';
-      fileScanBtn.style.display = 'none';
-      rotateBtn.style.display = 'none';
-
-      resetTransform();
       syncCanvas(); placeRoi();
-      statusEl.textContent = 'リアルタイム前処理 ＆ 0.5秒OCR稼働中…';
+      startBtn.disabled = true; stopBtn.disabled = false; scanBtn.disabled = false;
+      statusEl.textContent = 'カメラ起動中。';
       await ensureWorker();
-
-      if (scanTimer) clearInterval(scanTimer);
-      scanTimer = setInterval(scan, 500);
-      scan();
+      if (timer) clearInterval(timer);
+      timer = setInterval(scan, 1200);
     } catch(err) {
-      statusEl.textContent = '開始失敗：' + (err.message || err);
-      stopCurrentMode();
+      statusEl.textContent = 'カメラ起動失敗: ' + (err.message || err);
+      stopCamera();
     }
   }
 
-  fileInput.addEventListener('change', e => {
-    const file = e.target.files[0];
-    if (!file) return;
-    stopCurrentMode();
-
-    const reader = new FileReader();
-    reader.onload = evt => {
-      const img = new Image();
-      img.onload = () => {
-        loadedImageElement = img;
-        currentRotationDeg = 0;
-        rotatedImageCanvas = buildRotatedImageCanvas(img, 0);
-        previewImg.src = rotatedImageCanvas.toDataURL('image/jpeg', 0.95);
-        currentSourceType = 'image';
-
-        video.style.display = 'none';
-        previewImg.style.display = 'block';
-
-        startBtn.disabled = false;
-        stopBtn.disabled = false;
-        resumeBtn.style.display = 'none';
-        fileScanBtn.style.display = 'inline-flex';
-        rotateBtn.style.display = 'inline-flex'; // 回転ボタンを表示！
-
-        resetTransform();
-        syncCanvas(); placeRoi();
-        statusEl.textContent = '文字が横向きになるよう必要に応じて ↻ で回転し、🔍 を押してください';
-      };
-      img.src = evt.target.result;
-    };
-    reader.readAsDataURL(file);
-    fileInput.value = '';
-  });
-
-  function stopCurrentMode() {
-    pauseScanning();
-    if (stream) {
-      stream.getTracks().forEach(t => t.stop());
-      stream = null;
-    }
-    video.srcObject = null;
-    video.style.display = 'none';
-    previewImg.style.display = 'none';
-    loadedImageElement = null;
-    rotatedImageCanvas = null;
-    currentSourceType = 'none';
-
-    startBtn.disabled = false;
-    stopBtn.disabled = true;
-    resumeBtn.style.display = 'none';
-    fileScanBtn.style.display = 'none';
-    rotateBtn.style.display = 'none';
+  function stopCamera() {
+    if (timer) { clearInterval(timer); timer = null; }
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null; video.srcObject = null;
+    startBtn.disabled = false; stopBtn.disabled = true; scanBtn.disabled = true;
     roiHit.style.display = 'none';
-    roiPreviewCanvas.style.display = 'none';
-    resetTransform();
-    lastDetectedItems = [];
-    lastProcessedCanvas = null;
-    ctx.clearRect(0,0,stage.clientWidth,stage.clientHeight);
-    resultsEl.replaceChildren();
-    statusEl.textContent = '停止中。▶ または 📁 を選択';
+    statusEl.textContent = 'カメラ停止中。';
   }
 
-  thresholdSlider.addEventListener('input', e => {
-    const val = Number(e.target.value);
-    thresholdVal.textContent = val >= 0 ? `+${val}` : `${val}`;
-  });
+  startBtn.addEventListener('click', startCamera);
+  stopBtn.addEventListener('click', stopCamera);
+  scanBtn.addEventListener('click', scan);
+  modeSelect.addEventListener('change', placeRoi);
+  window.addEventListener('resize', () => { syncCanvas(); placeRoi(); });
 
-  invertBtn.addEventListener('click', () => {
-    isInverted = !isInverted;
-    invertBtn.classList.toggle('active', isInverted);
-  });
-
-  // ズーム＆パン操作
-  stage.addEventListener('pointerdown', e => {
-    if (e.target.closest('#roiHit')) return;
-    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (activePointers.size === 1) {
-      panStart = { x: e.clientX, y: e.clientY, px: panX, py: panY };
-    } else if (activePointers.size === 2) {
-      const [p1, p2] = Array.from(activePointers.values());
-      initialPinchDist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
-      initialZoom = zoom;
-    }
-  });
-
-  stage.addEventListener('pointermove', e => {
-    if (!activePointers.has(e.pointerId)) return;
-    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-    if (activePointers.size === 1 && (zoom > 1 || currentSourceType === 'image')) {
-      const dx = e.clientX - panStart.x;
-      const dy = e.clientY - panStart.y;
-      panX = panStart.px + dx;
-      panY = panStart.py + dy;
-      applyTransform();
-    } else if (activePointers.size === 2) {
-      const [p1, p2] = Array.from(activePointers.values());
-      const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
-      if (initialPinchDist > 0) {
-        zoom = Math.min(5, Math.max(1, initialZoom * (dist / initialPinchDist)));
-        applyTransform();
-      }
-    }
-  });
-
-  const endStagePointer = e => {
-    activePointers.delete(e.pointerId);
-    if (activePointers.size === 1) {
-      const remaining = activePointers.values().next().value;
-      panStart = { x: remaining.x, y: remaining.y, px: panX, py: panY };
-    }
-  };
-  stage.addEventListener('pointerup', endStagePointer);
-  stage.addEventListener('pointercancel', endStagePointer);
-
-  stage.addEventListener('wheel', e => {
-    if (currentSourceType === 'none') return;
-    e.preventDefault();
-    const delta = e.deltaY < 0 ? 1.15 : 0.85;
-    zoom = Math.min(5, Math.max(1, zoom * delta));
-    applyTransform();
-  }, { passive: false });
-
-  // ROI枠移動・拡大縮小
+  // 枠のポインター操作
   roiHit.addEventListener('pointerdown', e => {
-    if (modeSelect.value !== 'single') return;
-    e.preventDefault(); e.stopPropagation();
-    roiHit.setPointerCapture(e.pointerId);
-    const sw = stage.clientWidth, sh = stage.clientHeight;
-    const handle = e.target.classList.contains('handle');
-    roiPointerAction = { handle, startX: e.clientX, startY: e.clientY, roi: {...roi}, sw, sh };
+    e.preventDefault(); roiHit.setPointerCapture(e.pointerId);
+    pointerAction = { handle: e.target.classList.contains('handle'), startX: e.clientX, startY: e.clientY, roi: { ...roi } };
   });
-
   roiHit.addEventListener('pointermove', e => {
-    if (!roiPointerAction) return;
-    const p = roiPointerAction;
-    const dx = (e.clientX - p.startX) / p.sw;
-    const dy = (e.clientY - p.startY) / p.sh;
-    if (p.handle) {
-      roi = clampRoi({ ...p.roi, w: p.roi.w + dx, h: p.roi.h + dy });
+    if (!pointerAction) return;
+    const l = layout(), dx = (e.clientX - pointerAction.startX) / l.rw, dy = (e.clientY - pointerAction.startY) / l.rh;
+    if (pointerAction.handle) {
+      roi.w = Math.max(.12, Math.min(.95, pointerAction.roi.w + dx));
+      roi.h = Math.max(.08, Math.min(.90, pointerAction.roi.h + dy));
     } else {
-      roi = clampRoi({ ...p.roi, x: p.roi.x + dx, y: p.roi.y + dy });
+      roi.x = Math.max(0, Math.min(1 - roi.w, pointerAction.roi.x + dx));
+      roi.y = Math.max(0, Math.min(1 - roi.h, pointerAction.roi.y + dy));
     }
     placeRoi();
   });
+  const endPointer = () => { if (pointerAction) { pointerAction = null; saveRoi(); } };
+  roiHit.addEventListener('pointerup', endPointer);
+  roiHit.addEventListener('pointercancel', endPointer);
 
-  const endRoiPointer = () => { if (roiPointerAction) { roiPointerAction = null; saveRoi(); } };
-  roiHit.addEventListener('pointerup', endRoiPointer);
-  roiHit.addEventListener('pointercancel', endRoiPointer);
-
-  startBtn.addEventListener('click', startCamera);
-  stopBtn.addEventListener('click', stopCurrentMode);
-  resumeBtn.addEventListener('click', resumeScanning);
-  fileScanBtn.addEventListener('click', scan);
-  rotateBtn.addEventListener('click', rotateImage);
-  modeSelect.addEventListener('change', () => { placeRoi(); drawOverlay(lastDetectedItems); });
-  resetRoiBtn.addEventListener('click', () => { roi = {...defaultRoi}; saveRoi(); placeRoi(); drawOverlay(lastDetectedItems); });
-  resetZoomBtn.addEventListener('click', resetTransform);
-  window.addEventListener('resize', () => { syncCanvas(); placeRoi(); });
-
-  if ('ResizeObserver' in window) new ResizeObserver(()=>{ syncCanvas(); placeRoi(); }).observe(stage);
-  placeRoi();
-
-  // 60fpsリアルタイムプレビュー駆動
-  updateRoiPreviewLoop();
+  // 初期化実行
+  initDecadeSelect();
+  loadAndSyncRules();
 })();
 </script>
 </body>
