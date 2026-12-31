@@ -72,6 +72,14 @@
       transform-origin: center center; cursor: move; touch-action: none;
     }
     .roi-box.active { border: 2.5px solid var(--roi); background: rgba(50,213,131,0.12); z-index: 10; }
+    .roi-box.overlap-warning {
+      border-color: var(--warn);
+      background: rgba(248,81,73,0.14);
+    }
+    .roi-box.active.overlap-warning {
+      border: 2.5px solid var(--warn);
+      background: rgba(248,81,73,0.18);
+    }
     .roi-handle-resize {
       position: absolute; width: 22px; height: 22px; right: -6px; bottom: -6px;
       background: var(--roi); border: 2px solid #fff; border-radius: 4px; cursor: nwse-resize;
@@ -99,7 +107,7 @@
       cursor: ew-resize; touch-action: none; flex-shrink: 0;
     }
     #binCanvas { width: 100%; height: 100%; image-rendering: pixelated; }
-    .thresh-label { font-size: 0.72rem; white-space: nowrap; color: var(--text-sub); width: 92px; }
+    .thresh-label { font-size: 0.72rem; white-space: nowrap; color: var(--text-sub); width: 80px; }
     .control-row {
       display: flex; justify-content: space-between; align-items: center; gap: 4px; flex-shrink: 0;
     }
@@ -195,7 +203,7 @@
     <div class="tool-group">
       <button class="btn-icon" id="rotImgBtn" title="90度回転">🔄</button>
       <button class="btn-icon" id="zoomInBtn" title="拡大">🔍＋</button>
-      <button class="btn-icon" id="zoomOutBtn" title="縮小">🔍－</button>
+      <button class="btn-icon" id="zoomOutBtn" title="縮小">🔍−</button>
       <button class="btn-icon" id="resetViewBtn" title="位置リセット">🎯</button>
     </div>
   </div>
@@ -208,32 +216,22 @@
     <h3 style="margin:0; font-size:1.1rem; color:#7ee787;">❓ 操作・ボタン説明ガイド</h3>
     <button class="btn-icon primary" id="closeHelpBtn" style="padding:4px 12px; font-weight:bold;">閉じる ✕</button>
   </div>
-
   <div class="help-section">
     <h4>【メイン・ファイル操作】</h4>
     <div class="help-item"><span class="help-badge primary">▶️</span><span>カメラ起動（連続スキャン）</span></div>
     <div class="help-item"><span class="help-badge">⏹️</span><span>カメラ停止（最終フレームを静止画保持）</span></div>
-    <div class="help-item"><span class="help-badge success">⚡</span><span>今すぐOCRスキャン実行（アクティブ枠のみ）</span></div>
+    <div class="help-item"><span class="help-badge success">⚡</span><span>今すぐOCRスキャン実行</span></div>
     <div class="help-item"><span class="help-badge">📁</span><span>保存された写真・静止画を読み込み</span></div>
     <div class="help-item"><span class="help-badge">＋▢</span><span>読み取り枠（ROI）を追加</span></div>
-    <div class="help-item"><span class="help-badge primary">📤</span><span><strong>証跡共有・保存</strong>（画面の見た目そのままキャプチャ出力）</span></div>
+    <div class="help-item"><span class="help-badge primary">📤</span><span><b>証跡共有・保存</b>（画面の見た目そのままキャプチャ出力）</span></div>
   </div>
-
   <div class="help-section">
-    <h4>【ジェスチャー操作（画面タッチ）】</h4>
-    <div class="help-item"><span class="help-badge">枠内</span><span>1本指で枠の移動（指を離すとアクティブ枠のみ自動スキャン）</span></div>
-    <div class="help-item"><span class="help-badge">枠つまみ</span><span>右下：サイズ変更 ／ 上丸：回転</span></div>
-    <div class="help-item"><span class="help-badge">背景</span><span><strong>枠以外の背景を左右に1本指スワイプ ➜ アクティブ枠の二値化閾値を調整</strong></span></div>
-    <div class="help-item"><span class="help-badge">2本指</span><span><strong>ピンチで拡大縮小、ドラッグで画像移動</strong></span></div>
-  </div>
-
-  <div class="help-section">
-    <h4>【画像表示・設定ボタン】</h4>
-    <div class="help-item"><span class="help-badge">🔄</span><span>画像を時計回りに90度回転</span></div>
-    <div class="help-item"><span class="help-badge">🔍</span><span>画像の拡大・縮小（ボタン操作）</span></div>
-    <div class="help-item"><span class="help-badge">🎯</span><span>画像の位置・拡大率を中央初期状態にリセット</span></div>
-    <div class="help-item"><span class="help-badge">🗑️</span><span>手動入力ボックスの文字をすべてクリア</span></div>
-    <div class="help-item"><span class="help-badge">⚙️</span><span>ラインコードマスター設定（一覧直接編集）</span></div>
+    <h4>【ジェスチャー操作】</h4>
+    <div class="help-item"><span class="help-badge">枠内</span><span>1本指で枠の移動</span></div>
+    <div class="help-item"><span class="help-badge">右下</span><span>サイズ変更</span></div>
+    <div class="help-item"><span class="help-badge">上丸</span><span>回転</span></div>
+    <div class="help-item"><span class="help-badge">背景</span><span>左右スワイプで二値化閾値を調整</span></div>
+    <div class="help-item"><span class="help-badge">2本指</span><span>ピンチでズーム、ドラッグでパン</span></div>
   </div>
 </div>
 
@@ -268,64 +266,50 @@
   };
   let activeRules = JSON.parse(JSON.stringify(DEFAULT_RULES));
 
+  const ROI_OVERLAP_THRESHOLD = 0.20;
+  const ROI_MIN_W = 0.10;
+  const ROI_MIN_H = 0.03;
+
   let baseDecade = 2020;
   let ocrWorker = null, stream = null, videoEl = null, scanTimer = null, isBusy = false;
   let isPausedForHelp = false;
   let view = { scale: 1.0, rot: 0, tx: 0, ty: 0 };
   let imageSource = null;
+  let autoThreshold = true, manualThreshold = 128;
   let activeRoiIndex = 0;
   let scanDebounceTimer = null;
-
-  function createRoi(x = 0.22, y = 0.35, w = 0.56, h = 0.22, rot = 0) {
-    return {
-      x, y, w, h, rot,
-      code: "",
-      dateText: "",
-      lineText: "",
-      thresholdAuto: true,
-      thresholdValue: 128,
-      lastThresholdUsed: 128
-    };
-  }
-
-  let rois = [createRoi()];
+  let rois = [{ x: 0.22, y: 0.35, w: 0.56, h: 0.22, rot: 0, code: "", dateText: "", lineText: "" }];
 
   const baseYearSelect = document.getElementById('baseYearSelect');
   const codeInputs = [0,1,2,3,4,5].map(i => document.getElementById(`c${i}`));
   const resDate = document.getElementById('resDate');
   const resExtra = document.getElementById('resExtra');
   const clearCodeBtn = document.getElementById('clearCodeBtn');
-
   const stage = document.getElementById('stage');
   const renderCanvas = document.getElementById('renderCanvas');
   const rctx = renderCanvas.getContext('2d');
   const overlayCanvas = document.getElementById('overlayCanvas');
   const octx = overlayCanvas.getContext('2d');
   const roiContainer = document.getElementById('roiContainer');
-
   const binCanvas = document.getElementById('binCanvas');
   const bctx = binCanvas.getContext('2d');
   const threshSlider = document.getElementById('threshSlider');
   const threshLabel = document.getElementById('threshLabel');
   const autoThreshBtn = document.getElementById('autoThreshBtn');
-
   const startCamBtn = document.getElementById('startCamBtn');
   const stopCamBtn = document.getElementById('stopCamBtn');
   const scanNowBtn = document.getElementById('scanNowBtn');
   const fileInput = document.getElementById('fileInput');
   const addRoiBtn = document.getElementById('addRoiBtn');
   const shareBtn = document.getElementById('shareBtn');
-
   const rotImgBtn = document.getElementById('rotImgBtn');
   const zoomInBtn = document.getElementById('zoomInBtn');
   const zoomOutBtn = document.getElementById('zoomOutBtn');
   const resetViewBtn = document.getElementById('resetViewBtn');
   const statusEl = document.getElementById('status');
-
   const helpOverlay = document.getElementById('helpOverlay');
   const helpBtn = document.getElementById('helpBtn');
   const closeHelpBtn = document.getElementById('closeHelpBtn');
-
   const settingModal = document.getElementById('settingModal');
   const openSettingBtn = document.getElementById('openSettingBtn');
   const closeModalBtn = document.getElementById('closeModalBtn');
@@ -337,12 +321,12 @@
   function init() {
     initDecadeOptions();
     loadRoisGeometryOnly();
+    loadThresholdSetting();
     syncRules();
     setupEvents();
     setupStagePointers();
     updateCanvasDimensions();
     renderRoisUi();
-    syncThresholdUiFromActiveRoi();
     updateDecodeDisplay();
   }
 
@@ -350,69 +334,33 @@
     baseYearSelect.innerHTML = '';
     for (let y = 1990; y <= 2060; y += 10) {
       const opt = document.createElement('option');
-      opt.value = y; opt.textContent = `${y}年代`;
+      opt.value = y;
+      opt.textContent = `${y}年代`;
       if (y === 2020) opt.selected = true;
       baseYearSelect.appendChild(opt);
     }
-  }
-
-  function normalizeRoi(saved) {
-    return {
-      x: Number(saved.x ?? 0.22),
-      y: Number(saved.y ?? 0.35),
-      w: Number(saved.w ?? 0.56),
-      h: Number(saved.h ?? 0.22),
-      rot: Number(saved.rot || 0),
-      code: "",
-      dateText: "",
-      lineText: "",
-      thresholdAuto: saved.thresholdAuto !== undefined ? !!saved.thresholdAuto : true,
-      thresholdValue: Number(saved.thresholdValue || 128),
-      lastThresholdUsed: Number(saved.lastThresholdUsed || saved.thresholdValue || 128)
-    };
   }
 
   function loadRoisGeometryOnly() {
     try {
       const saved = JSON.parse(localStorage.getItem('fixed_ocr_rois_geo'));
       if (Array.isArray(saved) && saved.length > 0) {
-        rois = saved.map(normalizeRoi);
-      } else {
-        const oldThresh = JSON.parse(localStorage.getItem('fixed_ocr_thresh'));
-        if (oldThresh && rois[0]) {
-          rois[0].thresholdAuto = !!oldThresh.auto;
-          rois[0].thresholdValue = Number(oldThresh.val) || 128;
-        }
+        rois = saved.map(r => ({
+          x: Number(r.x) || 0.22,
+          y: Number(r.y) || 0.35,
+          w: Number(r.w) || 0.56,
+          h: Number(r.h) || 0.22,
+          rot: Number(r.rot) || 0,
+          code: "", dateText: "", lineText: ""
+        }));
+        rois.forEach(clampRoiToStage);
       }
     } catch(_) {}
   }
 
   function saveRoisGeometry() {
-    const geo = rois.map(r => ({
-      x: r.x, y: r.y, w: r.w, h: r.h, rot: r.rot,
-      thresholdAuto: !!r.thresholdAuto,
-      thresholdValue: Number(r.thresholdValue || 128),
-      lastThresholdUsed: Number(r.lastThresholdUsed || r.thresholdValue || 128)
-    }));
+    const geo = rois.map(r => ({ x: r.x, y: r.y, w: r.w, h: r.h, rot: r.rot }));
     localStorage.setItem('fixed_ocr_rois_geo', JSON.stringify(geo));
-  }
-
-  function getActiveRoi() {
-    if (!rois.length) {
-      rois.push(createRoi());
-      activeRoiIndex = 0;
-    }
-    if (activeRoiIndex < 0) activeRoiIndex = 0;
-    if (activeRoiIndex >= rois.length) activeRoiIndex = rois.length - 1;
-    return rois[activeRoiIndex];
-  }
-
-  function syncThresholdUiFromActiveRoi() {
-    const r = getActiveRoi();
-    const val = Number(r.thresholdValue || r.lastThresholdUsed || 128);
-    threshSlider.value = val;
-    threshLabel.textContent = r.thresholdAuto ? `自動 (${Number(r.lastThresholdUsed || val)})` : `手動 (${val})`;
-    updateBinPreview();
   }
 
   async function syncRules() {
@@ -432,7 +380,8 @@
   }
 
   function decodeCode(codeStr) {
-    const c = (codeStr || '').toUpperCase();
+    let c = (codeStr || '').toUpperCase();
+    if (c.length >= 2 && c[1] === '1') c = c[0] + 'I' + c.slice(2);
     if (!c || c.length < 3) return null;
 
     const yD = c[0], mC = c[1], dC = c[2];
@@ -474,22 +423,14 @@
     return { valid: true, fullYear, month, day, dateText, timeText, lineText, raw: c };
   }
 
-  function getCurrentInputCode() { return codeInputs.map(i => i.value.toUpperCase()).join(''); }
+  function getCurrentInputCode() {
+    return codeInputs.map(i => i.value.toUpperCase()).join('');
+  }
 
   function setCodeToInputs(code) {
     const s = String(code || '').toUpperCase();
     for (let i = 0; i < 6; i++) codeInputs[i].value = s[i] || '';
     updateDecodeDisplay();
-  }
-
-  function clearActiveRoiResult() {
-    const r = getActiveRoi();
-    r.code = "";
-    r.dateText = "";
-    r.lineText = "";
-    for (let i = 0; i < 6; i++) codeInputs[i].value = "";
-    updateDecodeDisplay();
-    drawOverlay();
   }
 
   function updateDecodeDisplay() {
@@ -500,6 +441,7 @@
       resDate.textContent = "未確定";
       resDate.className = "result-date";
       resExtra.textContent = "-";
+      drawOverlay();
       return;
     }
 
@@ -507,6 +449,7 @@
       resDate.textContent = "無効コード";
       resDate.className = "result-date result-warn";
       resExtra.textContent = d.err || "形式エラー";
+      drawOverlay();
       return;
     }
 
@@ -514,18 +457,19 @@
     resDate.textContent = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
     resExtra.textContent = d.lineText || "";
 
-    const r = getActiveRoi();
-    r.code = code;
-    r.dateText = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
-    r.lineText = d.lineText;
-    drawOverlay();
+    if (rois[activeRoiIndex]) {
+      rois[activeRoiIndex].code = d.raw || code;
+      rois[activeRoiIndex].dateText = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
+      rois[activeRoiIndex].lineText = d.lineText;
+      drawOverlay();
+    }
   }
 
   function getSourceDimensions() {
     const src = stream ? videoEl : imageSource;
     if (!src) return { w: 1, h: 1 };
     if (src instanceof HTMLVideoElement) return { w: src.videoWidth || 1, h: src.videoHeight || 1 };
-    return { w: src.width || src.naturalWidth || 1, h: src.height || 1 };
+    return { w: src.width || src.naturalWidth || 1, h: src.height || src.naturalHeight || 1 };
   }
 
   function updateCanvasDimensions() {
@@ -550,6 +494,7 @@
     if (src) {
       const { w: vw, h: vh } = getSourceDimensions();
       const baseScale = Math.min(sw / vw, sh / vh);
+
       rctx.save();
       rctx.translate(sw / 2 + view.tx, sh / 2 + view.ty);
       rctx.rotate((view.rot * Math.PI) / 180);
@@ -559,7 +504,158 @@
     }
 
     drawOverlay();
+
     if (stream && !isPausedForHelp) requestAnimationFrame(renderStage);
+  }
+
+  function clampRoiToStage(r) {
+    r.w = Math.max(ROI_MIN_W, Math.min(0.95, r.w));
+    r.h = Math.max(ROI_MIN_H, Math.min(0.95, r.h));
+    r.x = Math.max(0, Math.min(1 - r.w, r.x));
+    r.y = Math.max(0, Math.min(1 - r.h, r.y));
+  }
+
+  function getRoiBounds(roi) {
+    const cx = roi.x + roi.w / 2;
+    const cy = roi.y + roi.h / 2;
+    const hw = roi.w / 2;
+    const hh = roi.h / 2;
+    const rad = (roi.rot || 0) * Math.PI / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+
+    const pts = [
+      { x: -hw, y: -hh },
+      { x:  hw, y: -hh },
+      { x:  hw, y:  hh },
+      { x: -hw, y:  hh }
+    ].map(p => ({
+      x: cx + p.x * cos - p.y * sin,
+      y: cy + p.x * sin + p.y * cos
+    }));
+
+    const xs = pts.map(p => p.x);
+    const ys = pts.map(p => p.y);
+
+    return {
+      left: Math.max(0, Math.min(...xs)),
+      top: Math.max(0, Math.min(...ys)),
+      right: Math.min(1, Math.max(...xs)),
+      bottom: Math.min(1, Math.max(...ys))
+    };
+  }
+
+  function calcOverlapRatio(a, b) {
+    const ab = getRoiBounds(a);
+    const bb = getRoiBounds(b);
+    const left = Math.max(ab.left, bb.left);
+    const top = Math.max(ab.top, bb.top);
+    const right = Math.min(ab.right, bb.right);
+    const bottom = Math.min(ab.bottom, bb.bottom);
+    if (right <= left || bottom <= top) return 0;
+
+    const overlapArea = (right - left) * (bottom - top);
+    const areaA = Math.max(0.000001, (ab.right - ab.left) * (ab.bottom - ab.top));
+    const areaB = Math.max(0.000001, (bb.right - bb.left) * (bb.bottom - bb.top));
+    return overlapArea / Math.min(areaA, areaB);
+  }
+
+  function getMaxOverlapRatio(idx) {
+    if (!rois[idx]) return 0;
+    let max = 0;
+    for (let i = 0; i < rois.length; i++) {
+      if (i === idx) continue;
+      max = Math.max(max, calcOverlapRatio(rois[idx], rois[i]));
+    }
+    return max;
+  }
+
+  function hasRoiOverlapWarning(idx) {
+    return getMaxOverlapRatio(idx) > ROI_OVERLAP_THRESHOLD;
+  }
+
+  function resolveRoiOverlap(idx) {
+    const target = rois[idx];
+    if (!target || rois.length <= 1) return false;
+    clampRoiToStage(target);
+
+    let changed = false;
+
+    for (let iter = 0; iter < 24; iter++) {
+      let worstIdx = -1;
+      let worstRatio = 0;
+
+      for (let i = 0; i < rois.length; i++) {
+        if (i === idx) continue;
+        const ratio = calcOverlapRatio(target, rois[i]);
+        if (ratio > worstRatio) {
+          worstRatio = ratio;
+          worstIdx = i;
+        }
+      }
+
+      if (worstRatio <= ROI_OVERLAP_THRESHOLD || worstIdx < 0) break;
+
+      const other = rois[worstIdx];
+      const tcx = target.x + target.w / 2;
+      const tcy = target.y + target.h / 2;
+      const ocx = other.x + other.w / 2;
+      const ocy = other.y + other.h / 2;
+
+      let vx = tcx - ocx;
+      let vy = tcy - ocy;
+
+      if (Math.abs(vx) < 0.001 && Math.abs(vy) < 0.001) {
+        vx = 1;
+        vy = 0;
+      }
+
+      const len = Math.hypot(vx, vy) || 1;
+      const push = 0.018 + worstRatio * 0.025;
+
+      target.x += (vx / len) * push;
+      target.y += (vy / len) * push;
+      clampRoiToStage(target);
+      changed = true;
+    }
+
+    if (getMaxOverlapRatio(idx) > ROI_OVERLAP_THRESHOLD) {
+      const found = findLeastOverlapPosition(idx);
+      if (found) changed = true;
+    }
+
+    return changed;
+  }
+
+  function findLeastOverlapPosition(idx) {
+    const target = rois[idx];
+    if (!target) return false;
+
+    const original = { x: target.x, y: target.y };
+    let best = { x: target.x, y: target.y, score: getMaxOverlapRatio(idx) };
+
+    const step = 0.05;
+    const maxX = Math.max(0, 1 - target.w);
+    const maxY = Math.max(0, 1 - target.h);
+
+    for (let y = 0; y <= maxY + 0.0001; y += step) {
+      for (let x = 0; x <= maxX + 0.0001; x += step) {
+        target.x = Math.min(maxX, x);
+        target.y = Math.min(maxY, y);
+        const score = getMaxOverlapRatio(idx);
+
+        if (score < best.score) {
+          best = { x: target.x, y: target.y, score };
+          if (score <= ROI_OVERLAP_THRESHOLD) break;
+        }
+      }
+      if (best.score <= ROI_OVERLAP_THRESHOLD) break;
+    }
+
+    target.x = best.x;
+    target.y = best.y;
+    clampRoiToStage(target);
+    return best.x !== original.x || best.y !== original.y;
   }
 
   function renderRoisUi() {
@@ -567,8 +663,9 @@
     const sw = stage.clientWidth, sh = stage.clientHeight;
 
     rois.forEach((r, idx) => {
+      clampRoiToStage(r);
       const box = document.createElement('div');
-      box.className = `roi-box ${idx === activeRoiIndex ? 'active' : ''}`;
+      box.className = `roi-box ${idx === activeRoiIndex ? 'active' : ''} ${hasRoiOverlapWarning(idx) ? 'overlap-warning' : ''}`;
       box.style.left = (r.x * sw) + 'px';
       box.style.top = (r.y * sh) + 'px';
       box.style.width = (r.w * sw) + 'px';
@@ -577,61 +674,56 @@
 
       if (rois.length > 1) {
         const del = document.createElement('div');
-        del.className = 'roi-del-btn'; del.textContent = '✕';
+        del.className = 'roi-del-btn';
+        del.textContent = '✕';
         del.onclick = (e) => { e.stopPropagation(); deleteRoi(idx); };
         box.appendChild(del);
       }
 
-      const rotH = document.createElement('div'); rotH.className = 'roi-handle-rot'; box.appendChild(rotH);
-      const resH = document.createElement('div'); resH.className = 'roi-handle-resize'; box.appendChild(resH);
+      const rotH = document.createElement('div');
+      rotH.className = 'roi-handle-rot';
+      box.appendChild(rotH);
+
+      const resH = document.createElement('div');
+      resH.className = 'roi-handle-resize';
+      box.appendChild(resH);
 
       box.addEventListener('pointerdown', (e) => onRoiPointerDown(e, idx, 'drag'));
       rotH.addEventListener('pointerdown', (e) => onRoiPointerDown(e, idx, 'rotate'));
       resH.addEventListener('pointerdown', (e) => onRoiPointerDown(e, idx, 'resize'));
-      box.addEventListener('click', (e) => {
-        e.stopPropagation();
-        selectRoi(idx);
-      });
 
       roiContainer.appendChild(box);
     });
 
     drawOverlay();
-    syncThresholdUiFromActiveRoi();
-  }
-
-  function selectRoi(idx) {
-    activeRoiIndex = idx;
-    renderRoisUi();
-    if (rois[idx]?.code) setCodeToInputs(rois[idx].code);
-    else setCodeToInputs('');
-    syncThresholdUiFromActiveRoi();
+    updateBinPreview();
   }
 
   function deleteRoi(idx) {
     rois.splice(idx, 1);
-    if (!rois.length) rois.push(createRoi());
     if (activeRoiIndex >= rois.length) activeRoiIndex = rois.length - 1;
+    if (activeRoiIndex < 0) activeRoiIndex = 0;
     saveRoisGeometry();
     renderRoisUi();
-    if (rois[activeRoiIndex]?.code) setCodeToInputs(rois[activeRoiIndex].code);
-    else setCodeToInputs('');
   }
 
   let pAction = null;
 
   function onRoiPointerDown(e, idx, mode) {
     if (isPausedForHelp) return;
-    e.stopPropagation(); e.preventDefault();
-    activeRoiIndex = idx;
+    e.stopPropagation();
+    e.preventDefault();
 
+    activeRoiIndex = idx;
     const r = rois[idx];
     const sw = stage.clientWidth, sh = stage.clientHeight;
-    const cx = (r.x + r.w / 2) * sw, cy = (r.y + r.h / 2) * sh;
+    const cx = (r.x + r.w / 2) * sw;
+    const cy = (r.y + r.h / 2) * sh;
 
     pAction = {
       idx, mode,
-      startX: e.clientX, startY: e.clientY,
+      startX: e.clientX,
+      startY: e.clientY,
       roi: { ...r },
       cx, cy,
       initAngle: Math.atan2(e.clientY - (stage.getBoundingClientRect().top + cy), e.clientX - (stage.getBoundingClientRect().left + cx)) * 180 / Math.PI - r.rot
@@ -641,12 +733,11 @@
     window.addEventListener('pointerup', onRoiPointerUp);
     renderRoisUi();
     if (r.code) setCodeToInputs(r.code);
-    else setCodeToInputs('');
-    syncThresholdUiFromActiveRoi();
   }
 
   function onRoiPointerMove(e) {
     if (!pAction) return;
+
     const sw = stage.clientWidth, sh = stage.clientHeight;
     const r = rois[pAction.idx];
 
@@ -658,8 +749,8 @@
     } else if (pAction.mode === 'resize') {
       const dx = (e.clientX - pAction.startX) / sw;
       const dy = (e.clientY - pAction.startY) / sh;
-      r.w = Math.max(0.1, Math.min(0.95 - r.x, pAction.roi.w + dx));
-      r.h = Math.max(0.06, Math.min(0.95 - r.y, pAction.roi.h + dy));
+      r.w = Math.max(ROI_MIN_W, Math.min(0.95 - r.x, pAction.roi.w + dx));
+      r.h = Math.max(ROI_MIN_H, Math.min(0.95 - r.y, pAction.roi.h + dy));
     } else if (pAction.mode === 'rotate') {
       const stageRect = stage.getBoundingClientRect();
       const currentAngle = Math.atan2(e.clientY - (stageRect.top + pAction.cy), e.clientX - (stageRect.left + pAction.cx)) * 180 / Math.PI;
@@ -667,15 +758,27 @@
       while (rot < 0) rot += 360;
       r.rot = rot % 360;
     }
+
+    clampRoiToStage(r);
     renderRoisUi();
   }
 
   function onRoiPointerUp() {
     if (!pAction) return;
+
+    const idx = pAction.idx;
     pAction = null;
+
+    resolveRoiOverlap(idx);
+
+    if (hasRoiOverlapWarning(idx)) {
+      statusEl.textContent = "枠同士が近接しています";
+    }
+
     saveRoisGeometry();
     window.removeEventListener('pointermove', onRoiPointerMove);
     window.removeEventListener('pointerup', onRoiPointerUp);
+    renderRoisUi();
     updateBinPreview();
     triggerAutoScan();
   }
@@ -683,8 +786,45 @@
   function triggerAutoScan() {
     if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
     scanDebounceTimer = setTimeout(() => {
-      if (imageSource || stream) scanActiveRoi();
+      if (imageSource || stream) scanAllRois();
     }, 200);
+  }
+
+  function fitTextOneLine(ctx, text, maxWidth, maxSize, minSize, family = 'system-ui') {
+    const safeText = String(text || '');
+    let size = maxSize;
+
+    while (size > minSize) {
+      ctx.font = `bold ${size}px ${family}`;
+      if (ctx.measureText(safeText).width <= maxWidth) {
+        return { text: safeText, size };
+      }
+      size--;
+    }
+
+    ctx.font = `bold ${minSize}px ${family}`;
+    return {
+      text: ellipsizeTextToWidth(ctx, safeText, maxWidth),
+      size: minSize
+    };
+  }
+
+  function ellipsizeTextToWidth(ctx, text, maxWidth) {
+    const s = String(text || '');
+    if (ctx.measureText(s).width <= maxWidth) return s;
+    const ellipsis = '…';
+
+    let lo = 0;
+    let hi = s.length;
+
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      const candidate = s.slice(0, mid) + ellipsis;
+      if (ctx.measureText(candidate).width <= maxWidth) lo = mid;
+      else hi = mid - 1;
+    }
+
+    return s.slice(0, lo) + ellipsis;
   }
 
   function drawOverlay() {
@@ -693,26 +833,58 @@
 
     rois.forEach((r, idx) => {
       if (!r.code) return;
-      const cx = (r.x + r.w / 2) * sw, cy = (r.y + r.h / 2) * sh;
+
+      const cx = (r.x + r.w / 2) * sw;
+      const cy = (r.y + r.h / 2) * sh;
 
       octx.save();
       octx.translate(cx, cy);
       octx.rotate((r.rot * Math.PI) / 180);
 
-      const rw = r.w * sw, rh = r.h * sh;
-      octx.fillStyle = idx === activeRoiIndex ? 'rgba(35, 134, 54, 0.92)' : 'rgba(28, 33, 40, 0.9)';
+      const rw = r.w * sw;
+      const rh = r.h * sh;
+      const labelW = Math.max(130, rw);
+      const padX = 6;
+      const gapY = 2;
+      const lineH1 = 24;
+      const lineH2 = 20;
+      const lineH3 = 19;
+      const labelH = lineH1 + lineH2 + lineH3 + gapY * 2;
+      const labelX = -labelW / 2;
+      const labelY = rh / 2 + 4;
+
+      octx.fillStyle = idx === activeRoiIndex ? 'rgba(35, 134, 54, 0.92)' : 'rgba(28, 33, 40, 0.92)';
+      if (hasRoiOverlapWarning(idx)) octx.fillStyle = 'rgba(248, 81, 73, 0.88)';
+
       octx.strokeStyle = idx === activeRoiIndex ? '#32d583' : '#556270';
+      if (hasRoiOverlapWarning(idx)) octx.strokeStyle = '#f85149';
+
       octx.lineWidth = 1.5;
+      octx.fillRect(labelX, labelY, labelW, labelH);
+      octx.strokeRect(labelX, labelY, labelW, labelH);
 
-      const labelH = 22, labelW = Math.max(130, rw);
-      octx.fillRect(-labelW / 2, rh / 2 + 3, labelW, labelH);
-      octx.strokeRect(-labelW / 2, rh / 2 + 3, labelW, labelH);
-
-      octx.fillStyle = '#fff';
-      octx.font = 'bold 11px system-ui';
       octx.textAlign = 'center';
       octx.textBaseline = 'middle';
-      octx.fillText(`${r.code}  ${r.dateText || ''}`, 0, rh / 2 + 3 + labelH / 2);
+      octx.fillStyle = '#fff';
+
+      const usableW = labelW - padX * 2;
+      const line1 = fitTextOneLine(octx, r.code || '', usableW, 22, 10);
+      const line2 = fitTextOneLine(octx, r.dateText || '', usableW, 18, 9);
+      const line3 = fitTextOneLine(octx, r.lineText || '', usableW, 16, 9);
+
+      let y = labelY;
+
+      octx.font = `bold ${line1.size}px system-ui`;
+      octx.fillText(line1.text, 0, y + lineH1 / 2);
+
+      y += lineH1 + gapY;
+      octx.font = `bold ${line2.size}px system-ui`;
+      octx.fillText(line2.text, 0, y + lineH2 / 2);
+
+      y += lineH2 + gapY;
+      octx.font = `bold ${line3.size}px system-ui`;
+      octx.fillText(line3.text, 0, y + lineH3 / 2);
+
       octx.restore();
     });
   }
@@ -732,10 +904,9 @@
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       if (activePointers.size === 1) {
-        const r = getActiveRoi();
         bgSwipeAction = {
           startX: e.clientX,
-          initThresh: Number(r.thresholdValue || r.lastThresholdUsed || 128)
+          initThresh: autoThreshold ? Number(threshSlider.value) : manualThreshold
         };
       } else if (activePointers.size === 2) {
         bgSwipeAction = null;
@@ -753,18 +924,17 @@
 
       if (activePointers.size === 1 && bgSwipeAction) {
         const dx = e.clientX - bgSwipeAction.startX;
-        const r = getActiveRoi();
-        r.thresholdAuto = false;
-        r.thresholdValue = Math.max(1, Math.min(254, Math.round(bgSwipeAction.initThresh + dx * 0.75)));
-        r.lastThresholdUsed = r.thresholdValue;
-        threshSlider.value = r.thresholdValue;
-        threshLabel.textContent = `手動 (${r.thresholdValue})`;
+        autoThreshold = false;
+        manualThreshold = Math.max(1, Math.min(254, Math.round(bgSwipeAction.initThresh + dx * 0.75)));
+        threshSlider.value = manualThreshold;
+        threshLabel.textContent = `手動 (${manualThreshold})`;
         updateBinPreview();
       } else if (activePointers.size === 2) {
         const pts = Array.from(activePointers.values());
         const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-        if (pinchStartDist > 0) view.scale = Math.max(0.4, Math.min(4.0, pinchStartScale * (dist / pinchStartDist)));
-
+        if (pinchStartDist > 0) {
+          view.scale = Math.max(0.4, Math.min(4.0, pinchStartScale * (dist / pinchStartDist)));
+        }
         const curCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
         view.tx = viewStartT.tx + (curCenter.x - pinchStartCenter.x);
         view.ty = viewStartT.ty + (curCenter.y - pinchStartCenter.y);
@@ -776,7 +946,7 @@
       activePointers.delete(e.pointerId);
       if (bgSwipeAction && activePointers.size === 0) {
         bgSwipeAction = null;
-        saveRoisGeometry();
+        localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: autoThreshold, val: manualThreshold }));
         triggerAutoScan();
       }
       if (activePointers.size < 2) pinchStartDist = 0;
@@ -797,7 +967,8 @@
     const cropW = Math.round(roi.w * sw);
     const cropH = Math.round(roi.h * sh);
     const cvs = document.createElement('canvas');
-    cvs.width = Math.max(10, cropW); cvs.height = Math.max(10, cropH);
+    cvs.width = Math.max(10, cropW);
+    cvs.height = Math.max(10, cropH);
     const ctx = cvs.getContext('2d');
 
     ctx.save();
@@ -813,10 +984,11 @@
     return cvs;
   }
 
-  function binarizeCanvas(srcCanvas, roi = getActiveRoi(), updateUi = true) {
+  function binarizeCanvas(srcCanvas) {
     const w = srcCanvas.width, h = srcCanvas.height;
     const out = document.createElement('canvas');
-    out.width = w; out.height = h;
+    out.width = w;
+    out.height = h;
     const ctx = out.getContext('2d');
     ctx.drawImage(srcCanvas, 0, 0);
 
@@ -831,33 +1003,35 @@
       hist[g]++;
     }
 
-    let thresh = Number(roi.thresholdValue || 128);
+    let thresh = manualThreshold;
 
-    if (roi.thresholdAuto) {
+    if (autoThreshold) {
       let total = w * h, sum = 0;
       for (let t = 0; t < 256; t++) sum += t * hist[t];
       let sumB = 0, wB = 0, wF = 0, maxVar = 0;
+
       for (let t = 0; t < 256; t++) {
-        wB += hist[t]; if (wB === 0) continue;
-        wF = total - wB; if (wF === 0) break;
+        wB += hist[t];
+        if (wB === 0) continue;
+        wF = total - wB;
+        if (wF === 0) break;
         sumB += t * hist[t];
+
         const mB = sumB / wB;
         const mF = (sum - sumB) / wF;
         const vBetween = wB * wF * (mB - mF) * (mB - mF);
-        if (vBetween > maxVar) { maxVar = vBetween; thresh = t; }
+
+        if (vBetween > maxVar) {
+          maxVar = vBetween;
+          thresh = t;
+        }
       }
-      roi.lastThresholdUsed = thresh;
-      if (updateUi && roi === getActiveRoi()) {
-        threshLabel.textContent = `自動 (${thresh})`;
-        threshSlider.value = thresh;
-      }
+
+      threshLabel.textContent = `自動 (${thresh})`;
+      threshSlider.value = thresh;
     } else {
-      thresh = Number(roi.thresholdValue || 128);
-      roi.lastThresholdUsed = thresh;
-      if (updateUi && roi === getActiveRoi()) {
-        threshLabel.textContent = `手動 (${thresh})`;
-        threshSlider.value = thresh;
-      }
+      threshLabel.textContent = `手動 (${manualThreshold})`;
+      threshSlider.value = manualThreshold;
     }
 
     for (let i = 0; i < gray.length; i++) {
@@ -874,7 +1048,7 @@
     const src = stream ? videoEl : imageSource;
     if (!src || !rois[activeRoiIndex]) return;
     const aligned = cropAlignedRoi(rois[activeRoiIndex]);
-    const { canvas: bin } = binarizeCanvas(aligned, rois[activeRoiIndex], true);
+    const { canvas: bin } = binarizeCanvas(aligned);
     binCanvas.width = bin.width;
     binCanvas.height = bin.height;
     bctx.drawImage(bin, 0, 0);
@@ -890,44 +1064,46 @@
     });
   }
 
-  function normalizeOcrText(text) {
-    let raw = (text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (raw.length > 6) raw = raw.slice(0, 6);
-    if (raw.length >= 2 && raw[1] === '1') raw = raw[0] + 'I' + raw.slice(2);
-    return raw;
-  }
-
-  async function scanActiveRoi() {
+  async function scanAllRois() {
     const src = stream ? videoEl : imageSource;
-    if (isBusy || !src || isPausedForHelp || !rois[activeRoiIndex]) return;
+    if (isBusy || !src || isPausedForHelp) return;
     isBusy = true;
 
     try {
       await ensureOcrWorker();
-      statusEl.textContent = `解析中…（枠${activeRoiIndex + 1}）`;
+      statusEl.textContent = "解析中…";
 
-      const roi = getActiveRoi();
-      const aligned = cropAlignedRoi(roi);
-      const { canvas: bin } = binarizeCanvas(aligned, roi, true);
+      let allValid = true;
 
-      const { data: { text } } = await ocrWorker.recognize(bin);
-      const raw = normalizeOcrText(text);
-      const d = decodeCode(raw);
+      for (let i = 0; i < rois.length; i++) {
+        const roi = rois[i];
+        const aligned = cropAlignedRoi(roi);
+        const { canvas: bin } = binarizeCanvas(aligned);
 
-      if (d && d.valid) {
-        roi.code = raw;
-        roi.dateText = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
-        roi.lineText = d.lineText;
-        setCodeToInputs(raw);
-      } else {
-        clearActiveRoiResult();
+        const { data: { text } } = await ocrWorker.recognize(bin);
+        let raw = (text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+        if (raw.length >= 2 && raw[1] === '1') raw = raw[0] + 'I' + raw.slice(2);
+        if (raw.length > 6) raw = raw.slice(0, 6);
+
+        const d = decodeCode(raw);
+
+        if (d && d.valid) {
+          roi.code = d.raw || raw;
+          roi.dateText = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
+          roi.lineText = d.lineText;
+        } else {
+          allValid = false;
+        }
       }
 
       drawOverlay();
       updateBinPreview();
-      saveRoisGeometry();
 
-      const allValid = rois.length > 0 && rois.every(r => r.code && r.dateText);
+      if (rois[activeRoiIndex]?.code) {
+        setCodeToInputs(rois[activeRoiIndex].code);
+      }
+
       if (allValid && stream) {
         freezeCameraToStatic();
         stopCamera();
@@ -935,15 +1111,13 @@
         return;
       }
 
-      statusEl.textContent = d && d.valid ? `解析完了（枠${activeRoiIndex + 1}）` : `未読取（枠${activeRoiIndex + 1}）`;
+      statusEl.textContent = "解析完了";
     } catch(e) {
       statusEl.textContent = "OCRエラー: " + (e.message || e);
     } finally {
       isBusy = false;
     }
   }
-
-  const scanAllRois = scanActiveRoi;
 
   function freezeCameraToStatic() {
     if (!videoEl || !videoEl.videoWidth) return;
@@ -956,13 +1130,17 @@
 
   async function startCamera() {
     try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error("HTTPSが必要です");
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("HTTPSまたはlocalhost環境が必要です");
+
       stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: false
       });
+
       videoEl = document.createElement('video');
-      videoEl.autoplay = true; videoEl.muted = true; videoEl.playsInline = true;
+      videoEl.autoplay = true;
+      videoEl.muted = true;
+      videoEl.playsInline = true;
       videoEl.srcObject = stream;
       await videoEl.play();
 
@@ -972,10 +1150,12 @@
       startCamBtn.disabled = true;
       stopCamBtn.disabled = false;
       scanNowBtn.disabled = false;
-      statusEl.textContent = "カメラ起動中（アクティブ枠を1.5秒間隔でスキャン）";
+      statusEl.textContent = "カメラ起動中（1.5秒間隔でスキャン）";
 
       if (scanTimer) clearInterval(scanTimer);
-      scanTimer = setInterval(() => { if (!isPausedForHelp) scanActiveRoi(); }, 1500);
+      scanTimer = setInterval(() => {
+        if (!isPausedForHelp) scanAllRois();
+      }, 1500);
     } catch(err) {
       statusEl.textContent = "カメラ開始失敗: " + (err.message || err);
       stopCamera();
@@ -983,12 +1163,17 @@
   }
 
   function stopCamera() {
-    if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
+    if (scanTimer) {
+      clearInterval(scanTimer);
+      scanTimer = null;
+    }
+
     if (stream) {
       freezeCameraToStatic();
       stream.getTracks().forEach(t => t.stop());
       stream = null;
     }
+
     startCamBtn.disabled = false;
     stopCamBtn.disabled = true;
     scanNowBtn.disabled = false;
@@ -1000,18 +1185,21 @@
     try {
       const sw = stage.clientWidth, sh = stage.clientHeight;
       const proof = document.createElement('canvas');
-      proof.width = sw; proof.height = sh;
+      proof.width = sw;
+      proof.height = sh;
       const pctx = proof.getContext('2d');
 
       pctx.drawImage(renderCanvas, 0, 0, sw, sh);
       pctx.drawImage(overlayCanvas, 0, 0, sw, sh);
 
-      rois.forEach((r) => {
-        const cx = (r.x + r.w / 2) * sw, cy = (r.y + r.h / 2) * sh;
+      rois.forEach((r, idx) => {
+        const cx = (r.x + r.w / 2) * sw;
+        const cy = (r.y + r.h / 2) * sh;
+
         pctx.save();
         pctx.translate(cx, cy);
         pctx.rotate((r.rot * Math.PI) / 180);
-        pctx.strokeStyle = '#32d583';
+        pctx.strokeStyle = hasRoiOverlapWarning(idx) ? '#f85149' : '#32d583';
         pctx.lineWidth = 2.5;
         pctx.strokeRect(-(r.w * sw) / 2, -(r.h * sh) / 2, r.w * sw, r.h * sh);
         pctx.restore();
@@ -1052,8 +1240,9 @@
     helpOverlay.style.display = 'none';
     isPausedForHelp = false;
     if (stream) {
-      if (scanTimer) clearInterval(scanTimer);
-      scanTimer = setInterval(() => { if (!isPausedForHelp) scanActiveRoi(); }, 1500);
+      scanTimer = setInterval(() => {
+        if (!isPausedForHelp) scanAllRois();
+      }, 1500);
       renderStage();
     }
   }
@@ -1068,8 +1257,8 @@
   function addRuleRow(key = '', name = '') {
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td><input class="rule-k" maxlength="1" value="${key.toUpperCase()}" style="text-align:center;"></td>
-      <td><input class="rule-v" value="${name}"></td>
+      <td><input class="rule-k" maxlength="1" value="${String(key).toUpperCase()}" style="text-align:center;"></td>
+      <td><input class="rule-v" value="${String(name).replace(/"/g, '&quot;')}"></td>
       <td style="text-align:center;"><button class="btn-icon del-row-btn" style="height:26px; width:26px; padding:0; background:#f85149;">🗑️</button></td>
     `;
     tr.querySelector('.del-row-btn').onclick = () => tr.remove();
@@ -1093,9 +1282,11 @@
         if (inp.value && idx < 5) codeInputs[idx + 1].focus();
         updateDecodeDisplay();
       });
+
       inp.addEventListener('keydown', (e) => {
         if (e.key === 'Backspace' && !inp.value && idx > 0) codeInputs[idx - 1].focus();
       });
+
       inp.addEventListener('focus', () => inp.select());
     });
 
@@ -1105,18 +1296,24 @@
     });
 
     clearCodeBtn.addEventListener('click', () => {
-      clearActiveRoiResult();
+      setCodeToInputs('');
+      if (rois[activeRoiIndex]) {
+        rois[activeRoiIndex].code = "";
+        rois[activeRoiIndex].dateText = "";
+        rois[activeRoiIndex].lineText = "";
+      }
+      drawOverlay();
     });
 
     startCamBtn.addEventListener('click', startCamera);
     stopCamBtn.addEventListener('click', stopCamera);
-    scanNowBtn.addEventListener('click', scanActiveRoi);
+    scanNowBtn.addEventListener('click', scanAllRois);
 
     fileInput.addEventListener('change', (e) => {
       const f = e.target.files[0];
       if (!f) return;
-      stopCamera();
 
+      stopCamera();
       rois.forEach(r => {
         r.code = "";
         r.dateText = "";
@@ -1132,23 +1329,23 @@
         renderStage();
         updateBinPreview();
         scanNowBtn.disabled = false;
-        statusEl.textContent = "静止画読込完了。アクティブ枠を自動解析中…";
+        statusEl.textContent = "静止画読込完了。自動解析中…";
         triggerAutoScan();
       };
       img.src = URL.createObjectURL(f);
     });
 
     addRoiBtn.addEventListener('click', () => {
-      const base = getActiveRoi();
-      const nr = createRoi(0.25, 0.25, 0.5, 0.2, 0);
-      nr.thresholdAuto = base.thresholdAuto;
-      nr.thresholdValue = base.thresholdValue;
-      nr.lastThresholdUsed = base.lastThresholdUsed;
-      rois.push(nr);
+      rois.push({ x: 0.25, y: 0.25, w: 0.5, h: 0.2, rot: 0, code: "", dateText: "", lineText: "" });
       activeRoiIndex = rois.length - 1;
+      resolveRoiOverlap(activeRoiIndex);
+
+      if (hasRoiOverlapWarning(activeRoiIndex)) {
+        statusEl.textContent = "枠同士が近接しています";
+      }
+
       saveRoisGeometry();
       renderRoisUi();
-      setCodeToInputs('');
       triggerAutoScan();
     });
 
@@ -1158,44 +1355,36 @@
       view.rot = (view.rot + 90) % 360;
       renderStage();
       updateBinPreview();
-      triggerAutoScan();
     });
 
     zoomInBtn.addEventListener('click', () => {
       view.scale = Math.min(4.0, view.scale + 0.15);
       renderStage();
-      updateBinPreview();
     });
 
     zoomOutBtn.addEventListener('click', () => {
       view.scale = Math.max(0.4, view.scale - 0.15);
       renderStage();
-      updateBinPreview();
     });
 
     resetViewBtn.addEventListener('click', () => {
       view = { scale: 1.0, rot: 0, tx: 0, ty: 0 };
       renderStage();
-      updateBinPreview();
-      triggerAutoScan();
     });
 
     threshSlider.addEventListener('input', (e) => {
-      const r = getActiveRoi();
-      r.thresholdAuto = false;
-      r.thresholdValue = Number(e.target.value);
-      r.lastThresholdUsed = r.thresholdValue;
-      threshLabel.textContent = `手動 (${r.thresholdValue})`;
-      saveRoisGeometry();
+      autoThreshold = false;
+      manualThreshold = Number(e.target.value);
+      threshLabel.textContent = `手動 (${manualThreshold})`;
+      localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: false, val: manualThreshold }));
       updateBinPreview();
     });
 
     threshSlider.addEventListener('change', () => triggerAutoScan());
 
     autoThreshBtn.addEventListener('click', () => {
-      const r = getActiveRoi();
-      r.thresholdAuto = true;
-      saveRoisGeometry();
+      autoThreshold = true;
+      localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: true, val: manualThreshold }));
       updateBinPreview();
       triggerAutoScan();
     });
@@ -1229,6 +1418,17 @@
       renderRoisUi();
       renderStage();
     });
+  }
+
+  function loadThresholdSetting() {
+    try {
+      const s = JSON.parse(localStorage.getItem('fixed_ocr_thresh'));
+      if (s) {
+        autoThreshold = !!s.auto;
+        manualThreshold = Number(s.val) || 128;
+        threshSlider.value = manualThreshold;
+      }
+    } catch(_) {}
   }
 
   init();
