@@ -2,70 +2,86 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1a1e24">
-  <title>印字コード読み取り＆デコードシステム</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#121519">
+  <title>印字コード読み取り＆デコード</title>
   <style>
     :root {
       color-scheme: dark;
       --bg: #121519; --card-bg: #1c2128; --border: #384250;
       --text: #f0f3f6; --text-sub: #9eaab8;
-      --primary: #238636; --primary-hover: #2ea043;
-      --accent: #1f6feb; --warn: #f85149; --roi: #32d583;
+      --primary: #238636; --accent: #1f6feb; --warn: #f85149; --roi: #32d583;
     }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; }
-    main { width: min(100%, 960px); margin: auto; padding: 12px; }
-    h1 { font-size: 1.15rem; margin: 4px 0 10px; display: flex; justify-content: space-between; align-items: center; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    input, select, textarea { user-select: auto; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh;
+      overflow: hidden; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    main {
+      display: flex; flex-direction: column; width: 100%; height: 100%;
+      max-width: 960px; margin: 0 auto; padding: 6px 8px; gap: 6px;
+    }
 
-    /* A. デコード入力パネル */
+    /* 上部：デコード結果＆6マス入力パネル */
     .decode-panel {
-      background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px;
-      padding: 12px; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0;
     }
-    .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px; }
-    .inputs-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
+    .panel-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 4px;
+    }
+    .header-left { display: flex; align-items: center; gap: 6px; }
+    .header-left select {
+      background: #28313d; color: #fff; border: 1px solid var(--border);
+      border-radius: 6px; padding: 3px 6px; font-size: 0.8rem;
+    }
+    .header-actions { display: flex; gap: 4px; }
+    .btn-icon {
+      border: 1px solid var(--border); border-radius: 6px; background: #28313d;
+      color: #fff; padding: 4px 8px; font-size: 0.95rem; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 32px; height: 32px;
+    }
+    .btn-icon:disabled { opacity: 0.35; cursor: not-allowed; }
+    .btn-icon.primary { background: var(--accent); border-color: #388bfd; }
+    .btn-icon.success { background: var(--primary); border-color: #2ea043; }
+
+    .inputs-grid {
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px;
+    }
     .input-col { display: flex; flex-direction: column; align-items: center; }
-    .input-col label { font-size: 0.75rem; color: var(--text-sub); margin-bottom: 4px; }
+    .input-col label { font-size: 0.65rem; color: var(--text-sub); margin-bottom: 1px; }
     .code-box {
-      width: 100%; height: 48px; font-size: 1.4rem; font-weight: bold; text-align: center;
-      background: #272f3a; border: 2px solid #485464; border-radius: 8px; color: #fff;
-      text-transform: uppercase;
+      width: 100%; height: 38px; font-size: 1.25rem; font-weight: bold; text-align: center;
+      background: #272f3a; border: 2px solid #485464; border-radius: 6px; color: #fff;
+      text-transform: uppercase; padding: 0;
     }
     .code-box:focus { border-color: var(--accent); outline: none; background: #2f3846; }
-    .code-box.error { border-color: var(--warn); animation: shake 0.2s ease-in-out; }
-    @keyframes shake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-3px);} 75%{transform:translateX(3px);} }
 
     .result-banner {
-      background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 10px 14px;
-      display: flex; flex-direction: column; gap: 4px;
+      display: flex; justify-content: space-between; align-items: center;
+      background: #161b22; border: 1px solid #30363d; border-radius: 6px;
+      padding: 4px 8px; min-height: 26px;
     }
-    .result-date { font-size: 1.25rem; font-weight: bold; color: #7ee787; letter-spacing: 0.05em; }
-    .result-extra { font-size: 0.9rem; color: #a5d6ff; }
+    .result-date { font-size: 0.95rem; font-weight: bold; color: #7ee787; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .result-extra { font-size: 0.8rem; color: #a5d6ff; white-space: nowrap; }
     .result-warn { color: var(--warn); font-weight: bold; }
 
-    /* C, D. ビューア & ツールバー */
-    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
-    button, select, input[type="file"] {
-      border: 1px solid var(--border); border-radius: 8px; background: #28313d;
-      color: #fff; padding: 8px 12px; font: inherit; cursor: pointer;
-    }
-    button.primary { background: var(--accent); border-color: #388bfd; }
-    button.success { background: var(--primary); border-color: #2ea043; }
-    button:disabled { opacity: 0.4; cursor: not-allowed; }
-
+    /* 中央：ビューア領域（全画面の余白を占有） */
     #stage {
-      position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 65vh; margin: 0 auto;
-      overflow: hidden; background: #000; border: 1px solid var(--border); border-radius: 12px;
-      touch-action: none;
+      position: relative; width: 100%; flex-grow: 1; min-height: 120px;
+      overflow: hidden; background: #000; border: 1px solid var(--border);
+      border-radius: 10px; touch-action: none;
     }
     #renderCanvas, #overlayCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
     #overlayCanvas { pointer-events: none; }
 
-    /* ROI 枠 */
+    /* ROI枠 */
     .roi-box {
       position: absolute; border: 2px dashed #9eaab8; background: rgba(255,255,255,0.06);
-      transform-origin: center center; cursor: move; touch-action: none; box-sizing: border-box;
+      transform-origin: center center; cursor: move; touch-action: none;
     }
     .roi-box.active { border: 2.5px solid var(--roi); background: rgba(50,213,131,0.12); z-index: 10; }
     .roi-handle-resize {
@@ -73,11 +89,11 @@
       background: var(--roi); border: 2px solid #fff; border-radius: 4px; cursor: nwse-resize;
     }
     .roi-handle-rot {
-      position: absolute; width: 20px; height: 20px; left: 50%; top: -26px; transform: translateX(-50%);
+      position: absolute; width: 20px; height: 20px; left: 50%; top: -24px; transform: translateX(-50%);
       background: #ffd34e; border: 2px solid #fff; border-radius: 50%; cursor: grab;
     }
     .roi-handle-rot::after {
-      content: ""; position: absolute; top: 18px; left: 50%; width: 2px; height: 8px;
+      content: ""; position: absolute; top: 18px; left: 50%; width: 2px; height: 6px;
       background: #ffd34e; transform: translateX(-50%);
     }
     .roi-del-btn {
@@ -86,52 +102,64 @@
       text-align: center; cursor: pointer;
     }
 
-    /* E. 前処理 & 閾値 */
-    .threshold-panel {
-      background: #171c23; border: 1px solid #303844; border-radius: 8px; padding: 10px;
-      margin-top: 10px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    /* 下部：操作ツールバー群 */
+    .control-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-shrink: 0;
     }
-    .bin-preview-wrap { display: flex; align-items: center; gap: 8px; }
-    #binCanvas { width: 140px; height: 38px; background: #000; border: 1px solid #555; border-radius: 4px; image-rendering: pixelated; }
+    .tool-group { display: flex; align-items: center; gap: 4px; }
 
-    .status { min-height: 1.4em; color: #a2adb9; font-size: 0.88rem; margin: 8px 0; }
-    .bottom-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    /* 二値化コントロール＆ジェスチャーバー */
+    .threshold-bar {
+      display: flex; align-items: center; gap: 6px; background: #171c23;
+      border: 1px solid #303844; border-radius: 8px; padding: 4px 6px; flex-shrink: 0;
+    }
+    .bin-preview-box {
+      position: relative; width: 90px; height: 28px; background: #000;
+      border: 1px solid #555; border-radius: 4px; overflow: hidden;
+      cursor: ew-resize; touch-action: none; flex-shrink: 0;
+    }
+    #binCanvas { width: 100%; height: 100%; image-rendering: pixelated; }
+    .bin-hint {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      font-size: 0.6rem; color: rgba(255,255,255,0.6); pointer-events: none;
+    }
+    .thresh-label { font-size: 0.75rem; white-space: nowrap; color: var(--text-sub); width: 85px; }
 
-    /* I. モーダル */
+    .status-bar {
+      font-size: 0.75rem; color: var(--text-sub); white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; padding: 0 2px; flex-shrink: 0;
+    }
+
+    /* モーダル */
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none;
+      position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none;
       align-items: center; justify-content: center; z-index: 1000; padding: 12px;
     }
     .modal-content {
       background: #1c222a; border: 1px solid var(--border); border-radius: 12px;
-      width: min(100%, 540px); max-height: 85vh; display: flex; flex-direction: column; padding: 16px;
+      width: min(100%, 480px); max-height: 85dvh; display: flex; flex-direction: column; padding: 14px;
     }
-    .modal-body { overflow-y: auto; margin: 12px 0; }
-    .rule-table { width: 100%; border-collapse: collapse; margin-top: 6px; }
-    .rule-table th, .rule-table td { border: 1px solid var(--border); padding: 8px; text-align: left; }
-    .rule-table input { width: 100%; background: #2a3340; border: 1px solid #485464; color: #fff; border-radius: 4px; padding: 6px; }
-
-    @media (max-width: 520px) {
-      .code-box { height: 42px; font-size: 1.2rem; }
-      #stage { aspect-ratio: 3 / 4; max-height: 58vh; }
+    .modal-body { overflow-y: auto; margin: 10px 0; }
+    .rule-table { width: 100%; border-collapse: collapse; }
+    .rule-table th, .rule-table td { border: 1px solid var(--border); padding: 6px; text-align: left; }
+    .rule-table input {
+      width: 100%; background: #2a3340; border: 1px solid #485464; color: #fff;
+      border-radius: 4px; padding: 5px; font-size: 0.9rem;
     }
   </style>
 </head>
 <body>
 <main>
-  <h1>
-    <span>印字コード解読＆OCR</span>
-    <button id="openSettingBtn" style="font-size:0.85rem;">⚙️ ライン設定</button>
-  </h1>
-
-  <!-- A. デコード入力パネル -->
+  <!-- 1. 上部：デコード＆6文字入力パネル -->
   <section class="decode-panel">
     <div class="panel-header">
-      <div>
-        <label for="baseYearSelect" style="font-size:0.85rem; color:var(--text-sub);">基準年代：</label>
+      <div class="header-left">
         <select id="baseYearSelect"></select>
       </div>
-      <button id="clearCodeBtn" style="padding:4px 8px; font-size:0.8rem;">入力クリア</button>
+      <div class="header-actions">
+        <button class="btn-icon" id="clearCodeBtn" title="入力クリア">🗑️</button>
+        <button class="btn-icon" id="openSettingBtn" title="ライン設定">⚙️</button>
+      </div>
     </div>
     <div class="inputs-grid">
       <div class="input-col"><label>年</label><input class="code-box" id="c0" maxlength="1" data-idx="0"></div>
@@ -141,80 +169,82 @@
       <div class="input-col"><label>分</label><input class="code-box" id="c4" maxlength="1" data-idx="4"></div>
       <div class="input-col"><label>ライン</label><input class="code-box" id="c5" maxlength="1" data-idx="5"></div>
     </div>
-    <div class="result-banner" id="resultBanner">
-      <div class="result-date" id="resDate">未確定 (6文字コードを入力またはスキャン)</div>
-      <div class="result-extra" id="resExtra">-</div>
+    <div class="result-banner">
+      <span class="result-date" id="resDate">未確定</span>
+      <span class="result-extra" id="resExtra">-</span>
     </div>
   </section>
 
-  <!-- C, D. カメラ・ビューア・ツールバー -->
-  <div class="toolbar">
-    <button id="startCamBtn" class="primary">カメラ開始</button>
-    <button id="stopCamBtn" disabled>停止</button>
-    <button id="scanNowBtn" class="success" disabled>今すぐスキャン</button>
-    <label class="button" style="display:inline-block; margin:0;">
-      📁 静止画読込<input type="file" id="fileInput" accept="image/*" style="display:none;">
-    </label>
-    <button id="addRoiBtn">＋ 枠を追加</button>
-  </div>
-
-  <div class="toolbar" style="font-size:0.85rem; color:var(--text-sub);">
-    <button id="rotImgBtn">🔄 画像90°回転</button>
-    <button id="zoomInBtn">🔍＋</button>
-    <button id="zoomOutBtn">🔍－</button>
-    <button id="resetViewBtn">位置・拡大リセット</button>
-    <span id="viewStateLabel">倍率: 100% / 角度: 0°</span>
-  </div>
-
+  <!-- 2. 中央：ステージビューア（スクロール不要フィット） -->
   <div id="stage">
     <canvas id="renderCanvas"></canvas>
     <div id="roiContainer"></div>
     <canvas id="overlayCanvas"></canvas>
   </div>
 
-  <!-- E. 二値化閾値調整 & プレビュー -->
-  <div class="threshold-panel">
-    <div class="bin-preview-wrap">
-      <span style="font-size:0.8rem; color:var(--text-sub);">二値化プレビュー:</span>
+  <!-- 3. 二値化閾値ジェスチャーバー -->
+  <div class="threshold-bar">
+    <div class="bin-preview-box" id="binPreviewBox" title="左右ドラッグ/スワイプで閾値微調整">
       <canvas id="binCanvas"></canvas>
+      <div class="bin-hint">◀ 左右調整 ▶</div>
     </div>
-    <div style="display:flex; align-items:center; gap:8px; flex-grow:1;">
-      <label style="font-size:0.85rem; white-space:nowrap;" id="threshLabel">閾値: 自動 (大津)</label>
-      <input type="range" id="threshSlider" min="1" max="254" value="128" style="flex-grow:1;">
-      <button id="autoThreshBtn" style="padding:4px 8px; font-size:0.8rem;">自動に戻す</button>
+    <input type="range" id="threshSlider" min="1" max="254" value="128" style="flex-grow:1; height:18px;">
+    <span class="thresh-label" id="threshLabel">自動</span>
+    <button class="btn-icon" id="autoThreshBtn" style="height:26px; padding:2px 6px; font-size:0.75rem;" title="自動に戻す">A</button>
+  </div>
+
+  <!-- 4. 下部ツールバー：カメラ・枠・共有 ＆ 画像操作（全アイコン化） -->
+  <div class="control-row">
+    <!-- メイン操作群（枠追加のすぐ右に共有） -->
+    <div class="tool-group">
+      <button class="btn-icon primary" id="startCamBtn" title="カメラ開始">▶️</button>
+      <button class="btn-icon" id="stopCamBtn" disabled title="停止">⏹️</button>
+      <button class="btn-icon success" id="scanNowBtn" disabled title="今すぐスキャン">⚡</button>
+      <label class="btn-icon" title="静止画読込" style="margin:0;">
+        📁<input type="file" id="fileInput" accept="image/*" style="display:none;">
+      </label>
+      <button class="btn-icon" id="addRoiBtn" title="読み取り枠を追加">＋▢</button>
+      <button class="btn-icon primary" id="shareBtn" title="修正済み証跡画像を共有・保存">📤</button>
+    </div>
+
+    <!-- ビューア操作群 -->
+    <div class="tool-group">
+      <button class="btn-icon" id="rotImgBtn" title="90度回転">🔄</button>
+      <button class="btn-icon" id="zoomInBtn" title="拡大">🔍＋</button>
+      <button class="btn-icon" id="zoomOutBtn" title="縮小">🔍－</button>
+      <button class="btn-icon" id="resetViewBtn" title="位置・倍率リセット">🎯</button>
     </div>
   </div>
 
-  <div class="status" id="status">準備完了。カメラ開始または静止画を選択してください。</div>
-
-  <div class="bottom-actions">
-    <button id="shareBtn" class="primary" style="flex-grow:1;">📤 修正済み証跡画像を共有 / 保存</button>
-  </div>
+  <!-- 5. ステータス一行表示 -->
+  <div class="status-bar" id="status">準備完了。▶️でカメラを開始してください。</div>
 </main>
 
-<!-- I. ラインコード設定モーダル -->
+<!-- ラインコード設定モーダル（一覧インライン編集可能） -->
 <div class="modal-backdrop" id="settingModal">
   <div class="modal-content">
-    <h3 style="margin-top:0;">⚙️ ラインコード設定</h3>
-    <p style="font-size:0.85rem; color:var(--text-sub); margin:0;">
-      6桁目のライン記号と正式名称を定義します。保存した内容はJSONとして書き出せます。
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h3 style="margin:0; font-size:1.05rem;">⚙️ ラインコードマスター設定</h3>
+      <button class="btn-icon" id="closeModalBtn" style="height:28px;">✕</button>
+    </div>
+    <p style="font-size:0.78rem; color:var(--text-sub); margin:4px 0 0;">
+      一覧の各行を直接打ち替えて編集できます。「＋」で行追加、「🗑️」で行削除が可能です。
     </p>
     <div class="modal-body">
       <table class="rule-table">
-        <thead><tr><th style="width:70px;">記号</th><th>名称 (ライン名)</th><th style="width:50px;">削除</th></tr></thead>
+        <thead><tr><th style="width:55px; text-align:center;">記号</th><th>正式ライン名称</th><th style="width:40px; text-align:center;">削除</th></tr></thead>
         <tbody id="ruleTableBody"></tbody>
       </table>
-      <button id="addRowBtn" style="margin-top:8px; width:100%;">＋ 新しいラインを追加</button>
+      <button id="addRowBtn" style="margin-top:8px; width:100%; padding:6px; background:#28313d; border:1px solid var(--border); color:#fff; border-radius:6px; cursor:pointer;">
+        ＋ 新しいラインを追加
+      </button>
     </div>
-    <div style="display:flex; flex-direction:column; gap:8px;">
-      <div style="display:flex; gap:8px;">
-        <button id="saveLocalBtn" class="primary" style="flex:1;">この端末で保存テスト</button>
-        <button id="downloadJsonBtn" style="flex:1;">JSON書き出し</button>
+    <div style="display:flex; flex-direction:column; gap:6px;">
+      <div style="display:flex; gap:6px;">
+        <button id="saveLocalBtn" class="btn-icon primary" style="flex:1; height:36px; font-size:0.85rem;">この端末に保存</button>
+        <button id="downloadJsonBtn" class="btn-icon" style="flex:1; height:36px; font-size:0.85rem;">JSON書き出し</button>
       </div>
-      <div style="display:flex; gap:8px;">
-        <button id="resetMasterBtn" style="flex:1; color:#ff7b72;">サーバーマスターに再同期</button>
-        <button id="closeModalBtn" style="flex:1;">閉じる</button>
-      </div>
+      <button id="resetMasterBtn" class="btn-icon" style="height:32px; font-size:0.75rem; color:#ff7b72;">初期マスターへリセット</button>
     </div>
   </div>
 </div>
@@ -222,7 +252,7 @@
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 (() => {
-  // --- デフォルトマスター定義 ---
+  // 初期マスター定義（必ずこれがベースとなり空になるのを防ぐ）
   const DEFAULT_RULES = {
     lines: {
       "A": "第1ライン", "B": "第2ライン", "C": "第3ライン",
@@ -231,21 +261,18 @@
   };
   let activeRules = JSON.parse(JSON.stringify(DEFAULT_RULES));
 
-  // --- 状態変数 ---
   let baseDecade = 2020;
   let ocrWorker = null, stream = null, videoEl = null, scanTimer = null, isBusy = false;
   let view = { scale: 1.0, rot: 0, tx: 0, ty: 0 };
-  let imageSource = null; // HTMLCanvasElement or HTMLImageElement
-  let autoThreshold = true;
-  let manualThreshold = 128;
+  let imageSource = null;
+  let autoThreshold = true, manualThreshold = 128;
   let activeRoiIndex = 0;
 
-  // マルチROI (位置・サイズ・回転角・読み取りキャッシュ)
   let rois = [
-    { x: 0.25, y: 0.38, w: 0.50, h: 0.22, rot: 0, code: "", dateText: "", lineText: "" }
+    { x: 0.22, y: 0.35, w: 0.56, h: 0.22, rot: 0, code: "", dateText: "", lineText: "" }
   ];
 
-  // DOM参照
+  // DOM
   const baseYearSelect = document.getElementById('baseYearSelect');
   const codeInputs = [0,1,2,3,4,5].map(i => document.getElementById(`c${i}`));
   const resDate = document.getElementById('resDate');
@@ -258,28 +285,27 @@
   const overlayCanvas = document.getElementById('overlayCanvas');
   const octx = overlayCanvas.getContext('2d');
   const roiContainer = document.getElementById('roiContainer');
+
   const binCanvas = document.getElementById('binCanvas');
   const bctx = binCanvas.getContext('2d');
+  const binPreviewBox = document.getElementById('binPreviewBox');
+  const threshSlider = document.getElementById('threshSlider');
+  const threshLabel = document.getElementById('threshLabel');
+  const autoThreshBtn = document.getElementById('autoThreshBtn');
 
   const startCamBtn = document.getElementById('startCamBtn');
   const stopCamBtn = document.getElementById('stopCamBtn');
   const scanNowBtn = document.getElementById('scanNowBtn');
   const fileInput = document.getElementById('fileInput');
   const addRoiBtn = document.getElementById('addRoiBtn');
+  const shareBtn = document.getElementById('shareBtn');
 
   const rotImgBtn = document.getElementById('rotImgBtn');
   const zoomInBtn = document.getElementById('zoomInBtn');
   const zoomOutBtn = document.getElementById('zoomOutBtn');
   const resetViewBtn = document.getElementById('resetViewBtn');
-  const viewStateLabel = document.getElementById('viewStateLabel');
-
-  const threshSlider = document.getElementById('threshSlider');
-  const threshLabel = document.getElementById('threshLabel');
-  const autoThreshBtn = document.getElementById('autoThreshBtn');
   const statusEl = document.getElementById('status');
-  const shareBtn = document.getElementById('shareBtn');
 
-  // モーダル
   const settingModal = document.getElementById('settingModal');
   const openSettingBtn = document.getElementById('openSettingBtn');
   const closeModalBtn = document.getElementById('closeModalBtn');
@@ -289,13 +315,13 @@
   const downloadJsonBtn = document.getElementById('downloadJsonBtn');
   const resetMasterBtn = document.getElementById('resetMasterBtn');
 
-  // --- 初期化処理 ---
   function init() {
     initDecadeOptions();
     loadRois();
     loadThresholdSetting();
-    syncRulesFromStorageOrServer();
+    syncRules();
     setupEvents();
+    updateCanvasDimensions();
     renderRoisUi();
     updateDecodeDisplay();
   }
@@ -310,17 +336,23 @@
     }
   }
 
-  // --- B & I. ルール同期・管理 ---
-  async function syncRulesFromStorageOrServer() {
+  async function syncRules() {
     const local = localStorage.getItem('code_rules_custom');
     if (local) {
-      try { activeRules = JSON.parse(local); updateDecodeDisplay(); return; } catch(_) {}
+      try {
+        const parsed = JSON.parse(local);
+        if (parsed && parsed.lines && Object.keys(parsed.lines).length > 0) {
+          activeRules = parsed;
+          updateDecodeDisplay();
+          return;
+        }
+      } catch(_) {}
     }
     try {
       const res = await fetch('code_rules.json?t=' + Date.now());
       if (res.ok) {
-        activeRules = await res.json();
-        localStorage.setItem('code_rules_master', JSON.stringify(activeRules));
+        const fetched = await res.json();
+        if (fetched && fetched.lines) activeRules = fetched;
       }
     } catch (_) {
       activeRules = JSON.parse(JSON.stringify(DEFAULT_RULES));
@@ -328,25 +360,25 @@
     updateDecodeDisplay();
   }
 
-  // --- A. デコードロジック ＆ 入力制御 ---
+  // --- デコード処理 ---
   function decodeCode(codeStr) {
     const c = (codeStr || '').toUpperCase();
     if (!c || c.length < 3) return null;
 
     const yD = c[0], mC = c[1], dC = c[2];
-    if (!/^[0-9]$/.test(yD)) return { valid: false, err: "年(1桁目)は数字" };
+    if (!/^[0-9]$/.test(yD)) return { valid: false, err: "年(1桁目)異常" };
     const month = mC.charCodeAt(0) - 64;
-    if (month < 1 || month > 12) return { valid: false, err: "月(2桁目)はA-L" };
+    if (month < 1 || month > 12) return { valid: false, err: "月(2桁目)異常" };
 
     let day = NaN;
     if (/^[1-9]$/.test(dC)) day = Number(dC);
     else if (/^[A-V]$/.test(dC)) day = dC.charCodeAt(0) - 55;
-    if (isNaN(day) || day < 1 || day > 31) return { valid: false, err: "日(3桁目)は1-9, A-V" };
+    if (isNaN(day) || day < 1 || day > 31) return { valid: false, err: "日(3桁目)異常" };
 
     const fullYear = baseDecade + Number(yD);
     const date = new Date(fullYear, month - 1, day);
     if (date.getFullYear() !== fullYear || date.getMonth() !== month - 1 || date.getDate() !== day) {
-      return { valid: false, err: "実在しないカレンダー日付" };
+      return { valid: false, err: "実在しない日付" };
     }
 
     let dateText = `${fullYear}/${String(month).padStart(2,'0')}/${String(day).padStart(2,'0')}`;
@@ -354,19 +386,18 @@
     let lineText = "";
 
     if (c.length >= 5) {
-      const hC = c[3], minC = c[4];
-      const h = hC.charCodeAt(0) - 65;
-      const min = minC.charCodeAt(0) - 65;
+      const h = c[3].charCodeAt(0) - 65;
+      const min = c[4].charCodeAt(0) - 65;
       if (h >= 0 && h <= 23 && min >= 0 && min <= 5) {
         timeText = `${String(h).padStart(2,'0')}:${String(min * 10).padStart(2,'0')}`;
       } else {
-        return { valid: false, err: "時刻(4-5桁目)の範囲外" };
+        return { valid: false, err: "時刻異常" };
       }
     }
 
     if (c.length >= 6) {
       const lC = c[5];
-      const lineName = (activeRules.lines && activeRules.lines[lC]) ? activeRules.lines[lC] : `未定義ライン (${lC})`;
+      const lineName = (activeRules.lines && activeRules.lines[lC]) ? activeRules.lines[lC] : `未登録(${lC})`;
       lineText = `${lC}: ${lineName}`;
     }
 
@@ -388,24 +419,23 @@
     const d = decodeCode(code);
 
     if (!d) {
-      resDate.textContent = "未確定 (コードを入力/スキャン)";
+      resDate.textContent = "未確定";
       resDate.className = "result-date";
       resExtra.textContent = "-";
       return;
     }
 
     if (!d.valid) {
-      resDate.textContent = "無効なコード";
+      resDate.textContent = "無効コード";
       resDate.className = "result-date result-warn";
-      resExtra.textContent = d.err || "フォーマット不整合";
+      resExtra.textContent = d.err || "形式エラー";
       return;
     }
 
     resDate.className = "result-date";
     resDate.textContent = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
-    resExtra.textContent = d.lineText ? `ライン: ${d.lineText}` : "ライン: (未入力)";
+    resExtra.textContent = d.lineText || "";
 
-    // G. 選択中の枠のオーバーレイラベルに双方向即時反映
     if (rois[activeRoiIndex]) {
       rois[activeRoiIndex].code = code;
       rois[activeRoiIndex].dateText = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
@@ -415,13 +445,11 @@
     }
   }
 
-  // --- C. ビューア描画 & レンダリングループ ---
+  // --- ビューア描画 ---
   function getSourceDimensions() {
     const src = stream ? videoEl : imageSource;
     if (!src) return { w: 1, h: 1 };
-    if (src instanceof HTMLVideoElement) {
-      return { w: src.videoWidth || 1, h: src.videoHeight || 1 };
-    }
+    if (src instanceof HTMLVideoElement) return { w: src.videoWidth || 1, h: src.videoHeight || 1 };
     return { w: src.width || src.naturalWidth || 1, h: src.height || src.naturalHeight || 1 };
   }
 
@@ -461,7 +489,7 @@
     }
   }
 
-  // --- D. ROI管理 & UI ---
+  // --- ROI管理 ---
   function loadRois() {
     try {
       const saved = JSON.parse(localStorage.getItem('fixed_ocr_rois'));
@@ -490,13 +518,8 @@
         box.appendChild(del);
       }
 
-      const rotH = document.createElement('div');
-      rotH.className = 'roi-handle-rot';
-      box.appendChild(rotH);
-
-      const resH = document.createElement('div');
-      resH.className = 'roi-handle-resize';
-      box.appendChild(resH);
+      const rotH = document.createElement('div'); rotH.className = 'roi-handle-rot'; box.appendChild(rotH);
+      const resH = document.createElement('div'); resH.className = 'roi-handle-resize'; box.appendChild(resH);
 
       box.addEventListener('pointerdown', (e) => onRoiPointerDown(e, idx, 'drag'));
       rotH.addEventListener('pointerdown', (e) => onRoiPointerDown(e, idx, 'rotate'));
@@ -533,7 +556,6 @@
     window.addEventListener('pointermove', onRoiPointerMove);
     window.addEventListener('pointerup', onRoiPointerUp);
     renderRoisUi();
-
     if (r.code) setCodeToInputs(r.code);
   }
 
@@ -570,7 +592,6 @@
     updateBinPreview();
   }
 
-  // --- G. オーバーレイラベル追従描画 ---
   function drawOverlay() {
     const sw = stage.clientWidth, sh = stage.clientHeight;
     octx.clearRect(0, 0, sw, sh);
@@ -589,22 +610,22 @@
       octx.strokeStyle = idx === activeRoiIndex ? '#32d583' : '#556270';
       octx.lineWidth = 1.5;
 
-      const labelH = 26;
-      const labelW = Math.max(140, rw);
-      octx.fillRect(-labelW / 2, rh / 2 + 4, labelW, labelH);
-      octx.strokeRect(-labelW / 2, rh / 2 + 4, labelW, labelH);
+      const labelH = 22;
+      const labelW = Math.max(130, rw);
+      octx.fillRect(-labelW / 2, rh / 2 + 3, labelW, labelH);
+      octx.strokeRect(-labelW / 2, rh / 2 + 3, labelW, labelH);
 
       octx.fillStyle = '#fff';
-      octx.font = 'bold 12px system-ui';
+      octx.font = 'bold 11px system-ui';
       octx.textAlign = 'center';
       octx.textBaseline = 'middle';
-      octx.fillText(`${r.code}  ${r.dateText || ''}`, 0, rh / 2 + 4 + labelH / 2);
+      octx.fillText(`${r.code}  ${r.dateText || ''}`, 0, rh / 2 + 3 + labelH / 2);
 
       octx.restore();
     });
   }
 
-  // --- E. 正立クロップ ＆ 二値化前処理 ---
+  // --- 二値化 ＆ ジェスチャー制御 ---
   function cropAlignedRoi(roi) {
     const src = stream ? videoEl : imageSource;
     if (!src) return document.createElement('canvas');
@@ -643,8 +664,8 @@
     const imgData = ctx.getImageData(0, 0, w, h);
     const data = imgData.data;
     const gray = new Uint8Array(w * h);
-
     const hist = new Int32Array(256);
+
     for (let i = 0; i < data.length; i += 4) {
       const g = Math.round(data[i] * 0.299 + data[i+1] * 0.587 + data[i+2] * 0.114);
       gray[i / 4] = g;
@@ -665,9 +686,11 @@
         const vBetween = wB * wF * (mB - mF) * (mB - mF);
         if (vBetween > maxVar) { maxVar = vBetween; thresh = t; }
       }
-      threshLabel.textContent = `閾値: 自動 (${thresh})`;
+      threshLabel.textContent = `自動 (${thresh})`;
+      threshSlider.value = thresh;
     } else {
-      threshLabel.textContent = `閾値: 手動 (${manualThreshold})`;
+      threshLabel.textContent = `手動 (${manualThreshold})`;
+      threshSlider.value = manualThreshold;
     }
 
     for (let i = 0; i < gray.length; i++) {
@@ -688,7 +711,32 @@
     bctx.drawImage(bin, 0, 0);
   }
 
-  // --- F. OCR認識エンジン ---
+  // プレビュー領域での左右スワイプ/ドラッグ操作
+  let swipeAction = null;
+  binPreviewBox.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    swipeAction = { startX: e.clientX, initVal: autoThreshold ? Number(threshSlider.value) : manualThreshold };
+    binPreviewBox.setPointerCapture(e.pointerId);
+  });
+  binPreviewBox.addEventListener('pointermove', (e) => {
+    if (!swipeAction) return;
+    const dx = e.clientX - swipeAction.startX;
+    autoThreshold = false;
+    manualThreshold = Math.max(1, Math.min(254, Math.round(swipeAction.initVal + dx * 0.8)));
+    threshSlider.value = manualThreshold;
+    threshLabel.textContent = `手動 (${manualThreshold})`;
+    updateBinPreview();
+  });
+  const endSwipe = () => {
+    if (swipeAction) {
+      swipeAction = null;
+      localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: autoThreshold, val: manualThreshold }));
+    }
+  };
+  binPreviewBox.addEventListener('pointerup', endSwipe);
+  binPreviewBox.addEventListener('pointercancel', endSwipe);
+
+  // --- OCRスキャン ---
   async function ensureOcrWorker() {
     if (ocrWorker) return;
     statusEl.textContent = "OCRエンジン準備中…";
@@ -705,7 +753,7 @@
     isBusy = true;
     try {
       await ensureOcrWorker();
-      statusEl.textContent = "枠内コード解析中…";
+      statusEl.textContent = "解析中…";
 
       let allValid = true;
 
@@ -737,15 +785,14 @@
         setCodeToInputs(rois[activeRoiIndex].code);
       }
 
-      // すべての枠で有効な6桁コードが確定した場合のみカメラを自動停止（静止画保持）
       if (allValid && stream) {
         freezeCameraToStatic();
         stopCamera();
-        statusEl.textContent = "✅ 全枠の読み取りが完了したため、カメラを自動停止しました。";
+        statusEl.textContent = "✅ 全枠読取完了（静止画保持）";
         return;
       }
 
-      statusEl.textContent = "スキャン待機中…";
+      statusEl.textContent = "待機中…";
     } catch(e) {
       statusEl.textContent = "OCRエラー: " + (e.message || e);
     } finally {
@@ -753,21 +800,19 @@
     }
   }
 
-  // カメラ映像の最終フレームをCanvasに焼き付けて静止画化
   function freezeCameraToStatic() {
     if (!videoEl || !videoEl.videoWidth) return;
     const freezeCanvas = document.createElement('canvas');
     freezeCanvas.width = videoEl.videoWidth;
     freezeCanvas.height = videoEl.videoHeight;
-    const fctx = freezeCanvas.getContext('2d');
-    fctx.drawImage(videoEl, 0, 0, freezeCanvas.width, freezeCanvas.height);
+    freezeCanvas.getContext('2d').drawImage(videoEl, 0, 0);
     imageSource = freezeCanvas;
   }
 
-  // --- C. カメラ起動・停止 ---
+  // --- カメラ制御 ---
   async function startCamera() {
     try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error("カメラ未対応環境です(HTTPS必須)");
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("HTTPSが必要です");
       stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: false
@@ -781,7 +826,7 @@
       renderStage();
 
       startCamBtn.disabled = true; stopCamBtn.disabled = false; scanNowBtn.disabled = false;
-      statusEl.textContent = "カメラ起動中。約1.5秒間隔で読み取ります。";
+      statusEl.textContent = "カメラ起動中（1.5秒間隔でスキャン）";
 
       if (scanTimer) clearInterval(scanTimer);
       scanTimer = setInterval(scanAllRois, 1500);
@@ -794,16 +839,16 @@
   function stopCamera() {
     if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
     if (stream) {
-      freezeCameraToStatic(); // 停止前に最終フレームを静止画として保持
+      freezeCameraToStatic();
       stream.getTracks().forEach(t => t.stop());
       stream = null;
     }
     startCamBtn.disabled = false; stopCamBtn.disabled = true; scanNowBtn.disabled = false;
-    renderStage(); // 静止画で画面を再描画保持
-    statusEl.textContent = "カメラ停止中。";
+    renderStage();
+    statusEl.textContent = "カメラ停止中";
   }
 
-  // --- H. 証跡画像の合成 & 共有 ---
+  // --- 証跡共有 ---
   async function generateProofCanvas() {
     const sw = stage.clientWidth, sh = stage.clientHeight;
     const proof = document.createElement('canvas');
@@ -825,17 +870,17 @@
       pctx.strokeRect(-rw / 2, -rh / 2, rw, rh);
 
       if (r.code) {
-        const labelH = 26;
-        const labelW = Math.max(150, rw);
+        const labelH = 24;
+        const labelW = Math.max(140, rw);
         pctx.fillStyle = 'rgba(20, 24, 30, 0.9)';
-        pctx.fillRect(-labelW / 2, rh / 2 + 4, labelW, labelH);
-        pctx.strokeRect(-labelW / 2, rh / 2 + 4, labelW, labelH);
+        pctx.fillRect(-labelW / 2, rh / 2 + 3, labelW, labelH);
+        pctx.strokeRect(-labelW / 2, rh / 2 + 3, labelW, labelH);
 
         pctx.fillStyle = '#fff';
         pctx.font = 'bold 12px sans-serif';
         pctx.textAlign = 'center';
         pctx.textBaseline = 'middle';
-        pctx.fillText(`${r.code}  ${r.dateText || ''}`, 0, rh / 2 + 4 + labelH / 2);
+        pctx.fillText(`${r.code}  ${r.dateText || ''}`, 0, rh / 2 + 3 + labelH / 2);
       }
       pctx.restore();
     });
@@ -861,17 +906,17 @@
         const a = document.createElement('a'); a.href = url; a.download = file.name; a.click();
         URL.revokeObjectURL(url);
         navigator.clipboard?.writeText(textReport);
-        alert("画像を保存しました。解読結果テキストをクリップボードにコピーしました。");
+        alert("画像を保存し、結果テキストをコピーしました。");
       }
     } catch(err) {
       if (err.name !== 'AbortError') alert("共有エラー: " + err.message);
     }
   }
 
-  // --- I. ライン設定モーダル ---
+  // --- モーダル設定（一覧直接編集） ---
   function openRuleModal() {
     ruleTableBody.innerHTML = '';
-    const lines = activeRules.lines || {};
+    const lines = (activeRules && activeRules.lines) ? activeRules.lines : DEFAULT_RULES.lines;
     Object.keys(lines).forEach(k => addRuleRow(k, lines[k]));
     settingModal.style.display = 'flex';
   }
@@ -881,7 +926,7 @@
     tr.innerHTML = `
       <td><input class="rule-k" maxlength="1" value="${key.toUpperCase()}" style="text-align:center;"></td>
       <td><input class="rule-v" value="${name}"></td>
-      <td style="text-align:center;"><button class="del-row-btn" style="padding:2px 6px; background:#f85149;">🗑️</button></td>
+      <td style="text-align:center;"><button class="btn-icon del-row-btn" style="height:28px; width:28px; padding:0; background:#f85149;">🗑️</button></td>
     `;
     tr.querySelector('.del-row-btn').onclick = () => tr.remove();
     ruleTableBody.appendChild(tr);
@@ -899,7 +944,7 @@
 
   function setupEvents() {
     codeInputs.forEach((inp, idx) => {
-      inp.addEventListener('input', (e) => {
+      inp.addEventListener('input', () => {
         inp.value = inp.value.toUpperCase().replace(/[^0-9A-Z]/g, '');
         if (inp.value && idx < 5) codeInputs[idx + 1].focus();
         updateDecodeDisplay();
@@ -930,51 +975,45 @@
         renderStage();
         updateBinPreview();
         scanNowBtn.disabled = false;
-        statusEl.textContent = "静止画読み込み完了。";
+        statusEl.textContent = "静止画読み込み完了";
       };
       img.src = URL.createObjectURL(f);
     });
 
     addRoiBtn.addEventListener('click', () => {
-      rois.push({ x: 0.3, y: 0.3, w: 0.4, h: 0.2, rot: 0, code: "", dateText: "", lineText: "" });
+      rois.push({ x: 0.25, y: 0.25, w: 0.5, h: 0.2, rot: 0, code: "", dateText: "", lineText: "" });
       activeRoiIndex = rois.length - 1;
       saveRois();
       renderRoisUi();
     });
 
+    shareBtn.addEventListener('click', shareProof);
+
     rotImgBtn.addEventListener('click', () => {
       view.rot = (view.rot + 90) % 360;
-      updateViewState();
       renderStage();
       updateBinPreview();
     });
     zoomInBtn.addEventListener('click', () => {
       view.scale = Math.min(3.0, view.scale + 0.15);
-      updateViewState();
       renderStage();
       updateBinPreview();
     });
     zoomOutBtn.addEventListener('click', () => {
       view.scale = Math.max(0.5, view.scale - 0.15);
-      updateViewState();
       renderStage();
       updateBinPreview();
     });
     resetViewBtn.addEventListener('click', () => {
       view = { scale: 1.0, rot: 0, tx: 0, ty: 0 };
-      updateViewState();
       renderStage();
       updateBinPreview();
     });
 
-    function updateViewState() {
-      viewStateLabel.textContent = `倍率: ${Math.round(view.scale * 100)}% / 角度: ${view.rot}°`;
-    }
-
     threshSlider.addEventListener('input', (e) => {
       autoThreshold = false;
       manualThreshold = Number(e.target.value);
-      threshLabel.textContent = `閾値: 手動 (${manualThreshold})`;
+      threshLabel.textContent = `手動 (${manualThreshold})`;
       localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: false, val: manualThreshold }));
       updateBinPreview();
     });
@@ -984,8 +1023,6 @@
       updateBinPreview();
     });
 
-    shareBtn.addEventListener('click', shareProof);
-
     openSettingBtn.addEventListener('click', openRuleModal);
     closeModalBtn.addEventListener('click', () => settingModal.style.display = 'none');
     addRowBtn.addEventListener('click', () => addRuleRow());
@@ -994,7 +1031,7 @@
       localStorage.setItem('code_rules_custom', JSON.stringify(activeRules));
       settingModal.style.display = 'none';
       updateDecodeDisplay();
-      alert("この端末にライン設定を一時保存・適用しました。");
+      alert("ライン設定を保存・適用しました。");
     });
     downloadJsonBtn.addEventListener('click', () => {
       const rules = gatherModalRules();
@@ -1005,11 +1042,11 @@
       a.click();
     });
     resetMasterBtn.addEventListener('click', () => {
-      if (!confirm("端末の一時設定を破棄し、サーバーマスターへ再同期しますか？")) return;
+      if (!confirm("変更を破棄して初期マスターに戻しますか？")) return;
       localStorage.removeItem('code_rules_custom');
-      syncRulesFromStorageOrServer();
-      settingModal.style.display = 'none';
-      alert("マスター定義へリセットしました。");
+      activeRules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+      openRuleModal();
+      updateDecodeDisplay();
     });
 
     window.addEventListener('resize', () => {
