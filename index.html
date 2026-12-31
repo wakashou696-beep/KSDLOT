@@ -65,7 +65,7 @@
     .result-extra { font-size: 0.78rem; color: #a5d6ff; white-space: nowrap; }
     .result-warn { color: var(--warn); font-weight: bold; }
 
-    /* 2. ステージ領域（完全1画面フィット） */
+    /* 2. ステージ領域 */
     #stage {
       position: relative; width: 100%; flex-grow: 1; min-height: 100px;
       overflow: hidden; background: #000; border: 1px solid var(--border);
@@ -183,7 +183,7 @@
     </div>
   </section>
 
-  <!-- 2. 中央ステージ（スクロール完全排除・1画面フィット） -->
+  <!-- 2. 中央ステージ -->
   <div id="stage">
     <canvas id="renderCanvas"></canvas>
     <div id="roiContainer"></div>
@@ -200,7 +200,7 @@
     <button class="btn-icon" id="autoThreshBtn" style="height:24px; padding:1px 6px; font-size:0.7rem;" title="自動に戻す">自動</button>
   </div>
 
-  <!-- 4. ツールバー群（枠追加の右隣に共有を配置） -->
+  <!-- 4. ツールバー群 -->
   <div class="control-row">
     <div class="tool-group">
       <button class="btn-icon primary" id="startCamBtn" title="カメラ開始">▶️</button>
@@ -222,7 +222,7 @@
   </div>
 
   <!-- 5. ステータス一行表示 -->
-  <div class="status-bar" id="status">準備完了。▶️でカメラ開始、または📁で画像読込。</div>
+  <div class="status-bar" id="status">準備完了。カメラを起動しています…</div>
 </main>
 
 <!-- ヘルプ・オーバーレイ画面 -->
@@ -261,7 +261,7 @@
   </div>
 </div>
 
-<!-- ライン設定モーダル（一覧直接編集） -->
+<!-- ライン設定モーダル -->
 <div class="modal-backdrop" id="settingModal">
   <div class="modal-content">
     <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -302,7 +302,6 @@
   let activeRoiIndex = 0;
   let scanDebounceTimer = null;
 
-  // 枠の位置情報（コードや日時のテキスト結果はキャッシュせず起動時は空）
   let rois = [{ x: 0.22, y: 0.35, w: 0.56, h: 0.22, rot: 0, code: "", dateText: "", lineText: "" }];
 
   // DOM要素
@@ -353,7 +352,7 @@
 
   function init() {
     initDecadeOptions();
-    loadRoisGeometryOnly(); // 前情報の文字は読まない
+    loadRoisGeometryOnly();
     loadThresholdSetting();
     syncRules();
     setupEvents();
@@ -361,6 +360,17 @@
     updateCanvasDimensions();
     renderRoisUi();
     updateDecodeDisplay();
+
+    tryAutoStartCamera();
+  }
+
+  async function tryAutoStartCamera() {
+    statusEl.textContent = "カメラを自動起動しています…";
+    try {
+      await startCamera();
+    } catch (err) {
+      statusEl.textContent = "カメラの自動起動がブロックされました。▶️を押して開始してください。";
+    }
   }
 
   function initDecadeOptions() {
@@ -379,7 +389,7 @@
       if (Array.isArray(saved) && saved.length > 0) {
         rois = saved.map(r => ({
           x: r.x, y: r.y, w: r.w, h: r.h, rot: r.rot || 0,
-          code: "", dateText: "", lineText: "" // 前回の結果は引き継がない
+          code: "", dateText: "", lineText: ""
         }));
       }
     } catch(_) {}
@@ -406,37 +416,43 @@
     updateDecodeDisplay();
   }
 
-  // --- デコード処理 ---
+  // --- デコード処理（桁数不足でもエラーを出さず読めた分だけ安全に処理） ---
   function decodeCode(codeStr) {
     const c = (codeStr || '').toUpperCase();
-    if (!c || c.length < 3) return null;
+    if (!c) return null;
+
+    if (c.length < 3) {
+      return { valid: true, incomplete: true, dateText: "", timeText: "", lineText: "", raw: c };
+    }
 
     const yD = c[0], mC = c[1], dC = c[2];
-    if (!/^[0-9]$/.test(yD)) return { valid: false, err: "年(1桁目)異常" };
+    if (!/^[0-9]$/.test(yD)) return { valid: false, err: "年(1桁目)異常", raw: c };
     const month = mC.charCodeAt(0) - 64;
-    if (month < 1 || month > 12) return { valid: false, err: "月(2桁目)異常" };
+    if (month < 1 || month > 12) return { valid: false, err: "月(2桁目)異常", raw: c };
 
     let day = NaN;
     if (/^[1-9]$/.test(dC)) day = Number(dC);
     else if (/^[A-V]$/.test(dC)) day = dC.charCodeAt(0) - 55;
-    if (isNaN(day) || day < 1 || day > 31) return { valid: false, err: "日(3桁目)異常" };
+    if (isNaN(day) || day < 1 || day > 31) return { valid: false, err: "日(3桁目)異常", raw: c };
 
     const fullYear = baseDecade + Number(yD);
     const date = new Date(fullYear, month - 1, day);
     if (date.getFullYear() !== fullYear || date.getMonth() !== month - 1 || date.getDate() !== day) {
-      return { valid: false, err: "実在しない日付" };
+      return { valid: false, err: "実在しない日付", raw: c };
     }
 
     let dateText = `${fullYear}/${String(month).padStart(2,'0')}/${String(day).padStart(2,'0')}`;
     let timeText = "", lineText = "";
 
-    if (c.length >= 5) {
+    if (c.length >= 4) {
       const h = c[3].charCodeAt(0) - 65;
-      const min = c[4].charCodeAt(0) - 65;
-      if (h >= 0 && h <= 23 && min >= 0 && min <= 5) {
+      if (h < 0 || h > 23) return { valid: false, err: "時(4桁目)異常", raw: c };
+      if (c.length >= 5) {
+        const min = c[4].charCodeAt(0) - 65;
+        if (min < 0 || min > 5) return { valid: false, err: "分(5桁目)異常", raw: c };
         timeText = `${String(h).padStart(2,'0')}:${String(min * 10).padStart(2,'0')}`;
       } else {
-        return { valid: false, err: "時刻異常" };
+        timeText = `${String(h).padStart(2,'0')}:--`;
       }
     }
 
@@ -446,7 +462,7 @@
       lineText = `${lC}: ${lineName}`;
     }
 
-    return { valid: true, fullYear, month, day, dateText, timeText, lineText, raw: c };
+    return { valid: true, incomplete: false, fullYear, month, day, dateText, timeText, lineText, raw: c };
   }
 
   function getCurrentInputCode() { return codeInputs.map(i => i.value.toUpperCase()).join(''); }
@@ -461,7 +477,7 @@
     const code = getCurrentInputCode();
     const d = decodeCode(code);
 
-    if (!d) {
+    if (!d || !code) {
       resDate.textContent = "未確定";
       resDate.className = "result-date";
       resExtra.textContent = "-";
@@ -469,19 +485,24 @@
     }
 
     if (!d.valid) {
-      resDate.textContent = "無効コード";
+      resDate.textContent = "形式エラー";
       resDate.className = "result-date result-warn";
-      resExtra.textContent = d.err || "形式エラー";
+      resExtra.textContent = d.err || "";
       return;
     }
 
     resDate.className = "result-date";
-    resDate.textContent = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
-    resExtra.textContent = d.lineText || "";
+    if (d.incomplete) {
+      resDate.textContent = `入力中: ${code}`;
+      resExtra.textContent = "-";
+    } else {
+      resDate.textContent = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
+      resExtra.textContent = d.lineText || "-";
+    }
 
     if (rois[activeRoiIndex]) {
       rois[activeRoiIndex].code = code;
-      rois[activeRoiIndex].dateText = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
+      rois[activeRoiIndex].dateText = d.incomplete ? "" : (d.dateText + (d.timeText ? ` ${d.timeText}` : ""));
       rois[activeRoiIndex].lineText = d.lineText;
       drawOverlay();
     }
@@ -628,7 +649,6 @@
     window.removeEventListener('pointermove', onRoiPointerMove);
     window.removeEventListener('pointerup', onRoiPointerUp);
     updateBinPreview();
-    // 枠調整完了で自動スキャンを即時実行
     triggerAutoScan();
   }
 
@@ -639,6 +659,7 @@
     }, 200);
   }
 
+  // ★ オーバーレイ描画（1文字ずつの写真位置対比＆2行目以降の自動縮小フィット）
   function drawOverlay() {
     const sw = stage.clientWidth, sh = stage.clientHeight;
     octx.clearRect(0, 0, sw, sh);
@@ -652,48 +673,102 @@
       octx.rotate((r.rot * Math.PI) / 180);
 
       const rw = r.w * sw, rh = r.h * sh;
-      octx.fillStyle = idx === activeRoiIndex ? 'rgba(35, 134, 54, 0.92)' : 'rgba(28, 33, 40, 0.9)';
-      octx.strokeStyle = idx === activeRoiIndex ? '#32d583' : '#556270';
+      const codeStr = r.code.toUpperCase();
+      const numChars = Math.max(codeStr.length, 6); // 基準6桁ピッチ
+      const charPitch = rw / numChars;
+
+      // 1文字のフォントサイズはピッチと枠の高さからジャストサイズを計算
+      const codeFontSize = Math.max(12, Math.min(22, Math.round(charPitch * 0.72)));
+      const subBaseFontSize = 12;
+
+      // 行の高さ計算
+      const line1H = codeFontSize + 6;
+      const line2H = r.dateText ? 18 : 0;
+      const line3H = r.lineText ? 16 : 0;
+      const padY = 5;
+      const labelH = line1H + line2H + line3H + padY * 2;
+      const labelW = Math.max(rw, 150);
+
+      octx.fillStyle = idx === activeRoiIndex ? 'rgba(16, 24, 34, 0.94)' : 'rgba(18, 22, 28, 0.9)';
+      octx.strokeStyle = idx === activeRoiIndex ? '#32d583' : '#485464';
       octx.lineWidth = 1.5;
 
-      const labelH = 22, labelW = Math.max(130, rw);
-      octx.fillRect(-labelW / 2, rh / 2 + 3, labelW, labelH);
-      octx.strokeRect(-labelW / 2, rh / 2 + 3, labelW, labelH);
+      // バナー背景（枠の直下に配置）
+      octx.fillRect(-labelW / 2, rh / 2 + 4, labelW, labelH);
+      octx.strokeRect(-labelW / 2, rh / 2 + 4, labelW, labelH);
 
-      octx.fillStyle = '#fff';
-      octx.font = 'bold 11px system-ui';
+      // --- 1行目：写真の印字幅に合わせ1文字ずつ等間隔均等配置 ---
+      octx.fillStyle = '#ffffff';
+      octx.font = `bold ${codeFontSize}px monospace, system-ui`;
       octx.textAlign = 'center';
       octx.textBaseline = 'middle';
-      octx.fillText(`${r.code}  ${r.dateText || ''}`, 0, rh / 2 + 3 + labelH / 2);
+
+      const line1Y = rh / 2 + 4 + padY + line1H / 2;
+      const startX = -rw / 2 + charPitch / 2;
+
+      for (let i = 0; i < codeStr.length; i++) {
+        const charX = startX + i * charPitch;
+        octx.fillText(codeStr[i], charX, line1Y);
+      }
+
+      // --- 2行目：変換日時（バナー幅に収まるよう自動フォント縮小） ---
+      let curY = rh / 2 + 4 + padY + line1H;
+      const maxTextW = labelW - 12;
+
+      if (r.dateText) {
+        octx.fillStyle = '#7ee787';
+        fitTextInWidth(octx, r.dateText, 0, curY + line2H / 2, subBaseFontSize, true, maxTextW);
+        curY += line2H;
+      }
+
+      // --- 3行目：ライン名（バナー幅に収まるよう自動フォント縮小） ---
+      if (r.lineText) {
+        octx.fillStyle = '#a5d6ff';
+        fitTextInWidth(octx, r.lineText, 0, curY + line3H / 2, subBaseFontSize - 1, false, maxTextW);
+      }
 
       octx.restore();
     });
   }
 
-  // --- タッチジェスチャー（ピンチ拡縮／背景1本指で閾値変更） ---
+  // テキストが指定幅を超えないようにフォントサイズを縮小して1行で描画する関数
+  function fitTextInWidth(ctx, text, x, y, baseSize, isBold, maxWidth) {
+    let size = baseSize;
+    ctx.font = `${isBold ? 'bold ' : ''}${size}px system-ui`;
+    let metrics = ctx.measureText(text);
+
+    while (metrics.width > maxWidth && size > 8) {
+      size -= 0.5;
+      ctx.font = `${isBold ? 'bold ' : ''}${size}px system-ui`;
+      metrics = ctx.measureText(text);
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y);
+  }
+
+  // --- タッチジェスチャー ---
   const activePointers = new Map();
   let pinchStartDist = 0;
   let pinchStartScale = 1.0;
   let pinchStartCenter = { x: 0, y: 0 };
   let viewStartT = { tx: 0, ty: 0 };
-
   let bgSwipeAction = null;
 
   function setupStagePointers() {
     stage.addEventListener('pointerdown', (e) => {
       if (isPausedForHelp) return;
-      if (e.target.closest('.roi-box')) return; // 枠操作優先
+      if (e.target.closest('.roi-box')) return;
 
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       if (activePointers.size === 1) {
-        // 1本指・背景スワイプ（閾値変更）
         bgSwipeAction = {
           startX: e.clientX,
           initThresh: autoThreshold ? Number(threshSlider.value) : manualThreshold
         };
       } else if (activePointers.size === 2) {
-        // 2本指突入（ピンチ・パン）
         bgSwipeAction = null;
         const pts = Array.from(activePointers.values());
         pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -708,15 +783,13 @@
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       if (activePointers.size === 1 && bgSwipeAction) {
-        // 1本指左右スワイプによる閾値微調整（軽量処理）
         const dx = e.clientX - bgSwipeAction.startX;
         autoThreshold = false;
         manualThreshold = Math.max(1, Math.min(254, Math.round(bgSwipeAction.initThresh + dx * 0.75)));
         threshSlider.value = manualThreshold;
         threshLabel.textContent = `手動 (${manualThreshold})`;
-        updateBinPreview(); // 枠内のみ更新（軽量）
+        updateBinPreview();
       } else if (activePointers.size === 2) {
-        // 2本指ピンチ＆パン
         const pts = Array.from(activePointers.values());
         const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         if (pinchStartDist > 0) {
@@ -734,7 +807,7 @@
       if (bgSwipeAction && activePointers.size === 0) {
         bgSwipeAction = null;
         localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: autoThreshold, val: manualThreshold }));
-        triggerAutoScan(); // スワイプ終了でスキャン実行
+        triggerAutoScan();
       }
       if (activePointers.size < 2) pinchStartDist = 0;
     };
@@ -847,7 +920,7 @@
       await ensureOcrWorker();
       statusEl.textContent = "解析中…";
 
-      let allValid = true;
+      let allFullSuccess = true;
 
       for (let i = 0; i < rois.length; i++) {
         const roi = rois[i];
@@ -860,12 +933,17 @@
         if (raw.length === 6 && raw[1] === '1') raw = raw[0] + 'I' + raw.slice(2);
 
         const d = decodeCode(raw);
-        if (d && d.valid) {
+        if (d && d.valid && !d.incomplete) {
           roi.code = raw;
           roi.dateText = d.dateText + (d.timeText ? ` ${d.timeText}` : "");
           roi.lineText = d.lineText;
+        } else if (raw.length > 0) {
+          roi.code = raw;
+          roi.dateText = d && d.dateText ? (d.dateText + (d.timeText ? ` ${d.timeText}` : "")) : "";
+          roi.lineText = d ? d.lineText : "";
+          allFullSuccess = false;
         } else {
-          allValid = false;
+          allFullSuccess = false;
         }
       }
 
@@ -876,7 +954,7 @@
         setCodeToInputs(rois[activeRoiIndex].code);
       }
 
-      if (allValid && stream) {
+      if (allFullSuccess && stream) {
         freezeCameraToStatic();
         stopCamera();
         statusEl.textContent = "✅ 全枠認識成功（静止画保持）";
@@ -924,6 +1002,7 @@
     } catch(err) {
       statusEl.textContent = "カメラ開始失敗: " + (err.message || err);
       stopCamera();
+      throw err;
     }
   }
 
@@ -939,7 +1018,7 @@
     statusEl.textContent = "カメラ停止中";
   }
 
-  // --- 証跡共有（画面の見た目を100%忠実にキャプチャ） ---
+  // --- 証跡共有 ---
   async function shareProof() {
     try {
       const sw = stage.clientWidth, sh = stage.clientHeight;
@@ -947,11 +1026,9 @@
       proof.width = sw; proof.height = sh;
       const pctx = proof.getContext('2d');
 
-      // 画面上の画像表示とオーバーレイ枠を完全WYSIWYG合成
       pctx.drawImage(renderCanvas, 0, 0, sw, sh);
       pctx.drawImage(overlayCanvas, 0, 0, sw, sh);
 
-      // 各枠の緑の枠線も忠実に描画
       rois.forEach((r) => {
         const cx = (r.x + r.w / 2) * sw, cy = (r.y + r.h / 2) * sh;
         pctx.save();
@@ -985,7 +1062,7 @@
     }
   }
 
-  // --- ヘルプ機能（全停止＆完全オーバーレイ） ---
+  // --- ヘルプ機能 ---
   function openHelp() {
     isPausedForHelp = true;
     if (scanTimer) clearInterval(scanTimer);
@@ -1056,7 +1133,6 @@
       const f = e.target.files[0];
       if (!f) return;
       stopCamera();
-      // 新しい画像読込時は前回の解析結果を完全クリア
       rois.forEach(r => { r.code = ""; r.dateText = ""; r.lineText = ""; });
       setCodeToInputs('');
 
