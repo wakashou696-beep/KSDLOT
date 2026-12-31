@@ -150,7 +150,7 @@
       flex: 1 1 auto; overflow-y: auto; margin: 8px 0; min-height: 0;
       -webkit-overflow-scrolling: touch; touch-action: pan-y;
     }
-    .modal-footer { flex-shrink: 0; display: flex; gap: 6px; }
+    .modal-footer { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 6px; }
     .rule-table { width: 100%; border-collapse: collapse; }
     .rule-table th, .rule-table td { border: 1px solid var(--border); padding: 5px; text-align: left; }
     .rule-table input {
@@ -245,7 +245,7 @@
   </div>
 
   <!-- 5. ステータス一行表示 -->
-  <div class="status-bar" id="status">準備完了。カメラを起動しています…</div>
+  <div class="status-bar" id="status">準備完了。外部ルールを読み込んでいます…</div>
 </main>
 
 <!-- ヘルプ・オーバーレイ画面 -->
@@ -253,6 +253,11 @@
   <div class="help-header">
     <h3 style="margin:0; font-size:1.1rem; color:#7ee787;">❓ 操作・ボタン説明ガイド</h3>
     <button class="btn-icon primary" id="closeHelpBtn" style="padding:4px 12px; font-weight:bold;">閉じる ✕</button>
+  </div>
+
+  <div class="help-section">
+    <h4>【設定ファイル連携】</h4>
+    <div class="help-item"><span class="help-badge">code_rules.json</span><span>同一フォルダに置かれた外部JSONファイルを自動参照してライン名を解決します。</span></div>
   </div>
 
   <div class="help-section">
@@ -293,7 +298,7 @@
       <h3 style="margin:0; font-size:1.05rem;">⚙️ ラインコードマスター設定</h3>
       <button class="btn-icon" id="closeModalBtn" style="height:28px;">✕</button>
     </div>
-    <p style="font-size:0.75rem; color:var(--text-sub); margin:4px 0;" class="modal-header">各行を直接打ち替えて編集できます（上下にスクロール可能）。</p>
+    <p style="font-size:0.75rem; color:var(--text-sub); margin:4px 0;" class="modal-header">外部ファイル <code>code_rules.json</code> または直接編集内容を適用します。</p>
     <div class="modal-body">
       <table class="rule-table">
         <thead><tr><th style="width:50px; text-align:center;">記号</th><th>正式ライン名称</th><th style="width:36px; text-align:center;">削</th></tr></thead>
@@ -304,8 +309,12 @@
       </button>
     </div>
     <div class="modal-footer">
-      <button id="saveLocalBtn" class="btn-icon primary" style="flex:1; height:34px; font-size:0.85rem;">保存</button>
-      <button id="downloadJsonBtn" class="btn-icon" style="flex:1; height:34px; font-size:0.85rem;">JSON書出</button>
+      <button id="saveLocalBtn" class="btn-icon primary" style="flex:1; min-width:80px; height:34px; font-size:0.8rem;">保存</button>
+      <button id="reloadJsonBtn" class="btn-icon" style="flex:1; min-width:110px; height:34px; font-size:0.8rem;">外部JSON再読込</button>
+      <label class="btn-icon" style="flex:1; min-width:85px; height:34px; font-size:0.8rem; margin:0;" title="任意のJSONファイルを選択して読込">
+        ファイル読込<input type="file" id="jsonFileInput" accept=".json" style="display:none;">
+      </label>
+      <button id="downloadJsonBtn" class="btn-icon" style="flex:1; min-width:85px; height:34px; font-size:0.8rem;">JSON書出</button>
     </div>
   </div>
 </div>
@@ -313,10 +322,8 @@
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 (() => {
-  const DEFAULT_RULES = {
-    lines: { "A": "第1ライン", "B": "第2ライン", "C": "第3ライン", "D": "第4ライン", "E": "第5ライン", "1": "1号機", "2": "2号機" }
-  };
-  let activeRules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+  // HTML内に初期ルールは持たず、空オブジェクトから開始
+  let activeRules = { lines: {} };
 
   let baseDecade = 2020;
   let ocrWorker = null, stream = null, videoEl = null, scanTimer = null, isBusy = false;
@@ -379,13 +386,15 @@
   const ruleTableBody = document.getElementById('ruleTableBody');
   const addRowBtn = document.getElementById('addRowBtn');
   const saveLocalBtn = document.getElementById('saveLocalBtn');
+  const reloadJsonBtn = document.getElementById('reloadJsonBtn');
+  const jsonFileInput = document.getElementById('jsonFileInput');
   const downloadJsonBtn = document.getElementById('downloadJsonBtn');
 
-  function init() {
+  async function init() {
     initDecadeOptions();
     loadRoisGeometryOnly();
     loadThresholdSetting();
-    syncRules();
+    await syncRules(); // 外部code_rules.jsonを読み込み
     setupEvents();
     setupStagePointers();
     updateCanvasDimensions();
@@ -431,19 +440,39 @@
     localStorage.setItem('fixed_ocr_rois_geo', JSON.stringify(geo));
   }
 
-  async function syncRules() {
-    const local = localStorage.getItem('code_rules_custom');
-    if (local) {
-      try {
-        const parsed = JSON.parse(local);
-        if (parsed?.lines && Object.keys(parsed.lines).length > 0) {
-          activeRules = parsed;
-          updateDecodeDisplay();
-          return;
-        }
-      } catch(_) {}
+  // --- 外部JSON同期 ---
+  async function loadExternalJson(forceFetch = false) {
+    if (!forceFetch) {
+      const local = localStorage.getItem('code_rules_custom');
+      if (local) {
+        try {
+          const parsed = JSON.parse(local);
+          if (parsed?.lines) {
+            activeRules = parsed;
+            return true;
+          }
+        } catch(_) {}
+      }
     }
-    activeRules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+
+    try {
+      const res = await fetch(`code_rules.json?t=${Date.now()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data && typeof data === 'object') {
+        activeRules = { lines: data.lines || {} };
+        localStorage.setItem('code_rules_custom', JSON.stringify(activeRules));
+        statusEl.textContent = "code_rules.json を読み込みました";
+        return true;
+      }
+    } catch (err) {
+      statusEl.textContent = "外部JSON読込スキップ（ローカルルール適用中）";
+    }
+    return false;
+  }
+
+  async function syncRules() {
+    await loadExternalJson(false);
     updateDecodeDisplay();
   }
 
@@ -756,7 +785,7 @@
       octx.fillRect(-labelW / 2, rh / 2 + 4, labelW, labelH);
       octx.strokeRect(-labelW / 2, rh / 2 + 4, labelW, labelH);
 
-      // 1行目: 認識・手動入力コード（実座標連動）
+      // 1行目: 認識・手動入力コード
       octx.fillStyle = '#ffffff';
       octx.font = `bold ${codeFontSize}px monospace, system-ui`;
       octx.textAlign = 'center';
@@ -776,7 +805,7 @@
         octx.fillText(codeStr[i], charX, line1Y);
       }
 
-      // 2行目: 変換日時（最大フォント・改行なしフィット）
+      // 2行目: 変換日時
       let curY = rh / 2 + 4 + padY + line1H;
       if (r.dateText) {
         octx.fillStyle = r.dateText === '形式エラー' ? '#f85149' : '#7ee787';
@@ -784,7 +813,7 @@
         curY += line2H;
       }
 
-      // 3行目: ライン名（最大フォント・改行なしフィット）
+      // 3行目: ライン名
       if (r.lineText) {
         octx.fillStyle = '#a5d6ff';
         fitMaxTextInWidth(octx, r.lineText, 0, curY + line3H / 2, maxTextW, line3H - 4, false);
@@ -874,7 +903,7 @@
       activePointers.delete(e.pointerId);
       if (bgSwipeAction && activePointers.size === 0) {
         bgSwipeAction = null;
-        localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: autoThreshold, val: manualThreshold, dot: isDotMode, inv: isInvertMode }));
+        saveThresholdSettings();
         if (!isManualLocked) triggerAutoScan();
       }
       if (activePointers.size < 2) pinchStartDist = 0;
@@ -883,7 +912,7 @@
     stage.addEventListener('pointercancel', endPointer);
   }
 
-  // --- 二値化＆ドット文字モルフォロジー（結合）処理 ---
+  // --- 二値化＆ドット文字処理 ---
   function cropAlignedRoi(roi) {
     const src = stream ? videoEl : imageSource;
     if (!src) return document.createElement('canvas');
@@ -926,7 +955,7 @@
 
     for (let i = 0; i < data.length; i += 4) {
       let g = Math.round(data[i] * 0.299 + data[i+1] * 0.587 + data[i+2] * 0.114);
-      if (isInvertMode) g = 255 - g; // 白黒反転
+      if (isInvertMode) g = 255 - g;
       gray[i / 4] = g;
       hist[g]++;
     }
@@ -952,24 +981,19 @@
       threshSlider.value = manualThreshold;
     }
 
-    // 二値化（文字部=黒(0), 背景=白(255)）
     const bin = new Uint8Array(w * h);
     for (let i = 0; i < gray.length; i++) {
       bin[i] = gray[i] >= thresh ? 255 : 0;
     }
 
-    // ★ ドット文字（IJP）モード補正：離れたドット同士をモルフォロジー（膨張・結合）処理で繋ぐ
     let finalBin = bin;
     if (isDotMode) {
       finalBin = new Uint8Array(w * h);
-      // 初期値は全白
       finalBin.fill(255);
-      // ドットを繋ぐ半径（解像度に応じて適応：1〜2ピクセル）
       const r = w > 240 ? 2 : 1;
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
-          if (bin[y * w + x] === 0) { // 黒ドット発見
-            // 周囲のピクセルを黒にしてドット同士を接着
+          if (bin[y * w + x] === 0) {
             for (let dy = -r; dy <= r; dy++) {
               const ny = y + dy;
               if (ny < 0 || ny >= h) continue;
@@ -1203,7 +1227,7 @@
   // --- モーダル設定 ---
   function openRuleModal() {
     ruleTableBody.innerHTML = '';
-    const lines = activeRules.lines || DEFAULT_RULES.lines;
+    const lines = activeRules.lines || {};
     Object.keys(lines).forEach(k => addRuleRow(k, lines[k]));
     settingModal.style.display = 'flex';
   }
@@ -1334,7 +1358,6 @@
       if (!isManualLocked) triggerAutoScan();
     });
 
-    // ドット文字（IJP）モード切替
     dotModeBtn.addEventListener('click', () => {
       isDotMode = !isDotMode;
       dotModeBtn.classList.toggle('active', isDotMode);
@@ -1343,7 +1366,6 @@
       if (!isManualLocked) triggerAutoScan();
     });
 
-    // 白黒反転切替
     invertModeBtn.addEventListener('click', () => {
       isInvertMode = !isInvertMode;
       invertModeBtn.classList.toggle('active', isInvertMode);
@@ -1358,13 +1380,51 @@
     openSettingBtn.addEventListener('click', openRuleModal);
     closeModalBtn.addEventListener('click', () => settingModal.style.display = 'none');
     addRowBtn.addEventListener('click', () => addRuleRow());
+
+    // 手動保存
     saveLocalBtn.addEventListener('click', () => {
       activeRules = gatherModalRules();
       localStorage.setItem('code_rules_custom', JSON.stringify(activeRules));
       settingModal.style.display = 'none';
       updateDecodeDisplay();
-      alert("ラインマスター設定を保存しました。");
+      alert("設定を保存しました。");
     });
+
+    // 外部JSON再同期
+    reloadJsonBtn.addEventListener('click', async () => {
+      const ok = await loadExternalJson(true);
+      if (ok) {
+        openRuleModal();
+        updateDecodeDisplay();
+        alert("code_rules.json から最新設定を再読込しました。");
+      } else {
+        alert("code_rules.json の読み込みに失敗しました。ファイルが同一ディレクトリにあるか確認してください。");
+      }
+    });
+
+    // ユーザー指定のJSONファイル読込
+    jsonFileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          if (data && typeof data === 'object') {
+            activeRules = { lines: data.lines || {} };
+            localStorage.setItem('code_rules_custom', JSON.stringify(activeRules));
+            openRuleModal();
+            updateDecodeDisplay();
+            alert(`${file.name} を読み込みました。`);
+          }
+        } catch(err) {
+          alert("JSON解析エラー: " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    // JSON書出
     downloadJsonBtn.addEventListener('click', () => {
       const rules = gatherModalRules();
       const blob = new Blob([JSON.stringify(rules, null, 2)], { type: 'application/json' });
