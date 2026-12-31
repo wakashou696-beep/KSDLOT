@@ -1,0 +1,244 @@
+@charset "utf-8";
+
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #15181d;
+  color: #f4f5f7;
+}
+
+main {
+  width: min(100%, 900px);
+  margin: auto;
+  padding: 14px;
+}
+
+h1 {
+  font-size: 1.25rem;
+  margin: 4px 0 12px;
+}
+
+/* 入力・デコードパネル */
+.input-section {
+  background: #1e232b;
+  border: 1px solid #3c4450;
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 14px;
+}
+
+.input-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.decade-select {
+  border: 1px solid #505966;
+  border-radius: 8px;
+  background: #2a3039;
+  color: #fff;
+  padding: 10px 12px;
+  font-size: 1rem;
+}
+
+.code-boxes {
+  display: flex;
+  gap: 6px;
+}
+
+.code-input {
+  width: 42px;
+  height: 48px;
+  text-align: center;
+  font-size: 1.3rem;
+  font-weight: bold;
+  border: 2px solid #505966;
+  border-radius: 8px;
+  background: #2a3039;
+  color: #fff;
+  text-transform: uppercase;
+  transition: border-color .15s, background-color .15s;
+}
+
+.code-input:focus {
+  outline: none;
+  border-color: #38a169;
+  background: #323a46;
+}
+
+.code-input.invalid {
+  border-color: #e53e3e !important;
+  background: rgba(229, 62, 62, 0.25) !important;
+}
+
+.decode-card {
+  background: #262c36;
+  border: 1px solid #4a5568;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-top: 8px;
+}
+
+.decode-main {
+  font-size: 1.25rem;
+  font-weight: bold;
+  color: #48bb78;
+}
+
+.decode-sub {
+  font-size: 0.95rem;
+  color: #cbd5e0;
+  margin-top: 4px;
+}
+
+.decode-warn {
+  font-size: 0.9rem;
+  color: #fc8181;
+  margin-top: 4px;
+}
+
+/* カメラ・操作部 */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+button, select {
+  border: 1px solid #505966;
+  border-radius: 9px;
+  background: #2a3039;
+  color: #fff;
+  padding: 10px 13px;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+button.primary {
+  background: #1769aa;
+  border-color: #287fbd;
+}
+
+.file-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #505966;
+  border-radius: 9px;
+  background: #2a3039;
+  color: #fff;
+  padding: 9px 12px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.file-label input {
+  display: none;
+}
+
+#stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 55vh;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #050607;
+  border: 1px solid #424a55;
+  border-radius: 12px;
+  touch-action: none;
+}
+
+#video, #overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#video {
+  object-fit: contain;
+}
+
+#overlay {
+  pointer-events: none;
+}
+
+#roiHit {
+  position: absolute;
+  border: 2px solid #32d583;
+  background: rgba(50, 213, 131, .08);
+  display: none;
+  touch-action: none;
+  cursor: move;
+  pointer-events: auto;
+}
+
+#roiHit .handle {
+  position: absolute;
+  width: 23px;
+  height: 23px;
+  right: -3px;
+  bottom: -3px;
+  border-radius: 5px;
+  background: #32d583;
+  border: 2px solid #fff;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.status {
+  min-height: 1.5em;
+  color: #aeb9c5;
+  font-size: 0.9rem;
+  margin: 8px 2px;
+}
+
+.preview-box {
+  margin-top: 10px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 0.85rem;
+  color: #9ea9b5;
+}
+
+.preview-box canvas {
+  border: 1px solid #4a5568;
+  background: #000;
+  border-radius: 4px;
+  max-height: 50px;
+}
+
+@media (max-width: 520px) {
+  main {
+    padding: 10px;
+  }
+  #stage {
+    aspect-ratio: 3 / 4;
+    max-height: 60vh;
+  }
+  .code-input {
+    width: 38px;
+    height: 44px;
+    font-size: 1.15rem;
+  }
+}
