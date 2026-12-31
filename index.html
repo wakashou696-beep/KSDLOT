@@ -104,18 +104,26 @@
       text-align: center; cursor: pointer;
     }
 
-    /* 3. 二値化バー */
+    /* 3. 二値化＆ドット文字コントロールバー */
     .threshold-bar {
-      display: flex; align-items: center; gap: 6px; background: #171c23;
-      border: 1px solid #303844; border-radius: 6px; padding: 3px 6px; flex-shrink: 0;
+      display: flex; align-items: center; gap: 5px; background: #171c23;
+      border: 1px solid #303844; border-radius: 6px; padding: 3px 6px; flex-shrink: 0; flex-wrap: nowrap;
     }
     .bin-preview-box {
-      position: relative; width: 75px; height: 26px; background: #000;
+      position: relative; width: 70px; height: 26px; background: #000;
       border: 1px solid #555; border-radius: 4px; overflow: hidden;
       cursor: ew-resize; touch-action: none; flex-shrink: 0;
     }
     #binCanvas { width: 100%; height: 100%; image-rendering: pixelated; }
-    .thresh-label { font-size: 0.72rem; white-space: nowrap; color: var(--text-sub); width: 80px; }
+    .thresh-label { font-size: 0.72rem; white-space: nowrap; color: var(--text-sub); width: 75px; flex-shrink: 0; }
+    .mode-toggle-btn {
+      background: #28313d; border: 1px solid var(--border); border-radius: 5px;
+      color: #b0bac5; font-size: 0.7rem; padding: 2px 6px; cursor: pointer; white-space: nowrap;
+      height: 24px; display: inline-flex; align-items: center; gap: 2px;
+    }
+    .mode-toggle-btn.active {
+      background: #1f4f35; border-color: #2ea043; color: #7ee787; font-weight: bold;
+    }
 
     /* 4. ツールバー群 */
     .control-row {
@@ -203,14 +211,16 @@
     <canvas id="overlayCanvas"></canvas>
   </div>
 
-  <!-- 3. 二値化閾値コントロール -->
+  <!-- 3. 二値化＆ドット文字コントロールバー -->
   <div class="threshold-bar">
     <div class="bin-preview-box" id="binPreviewBox" title="左右ドラッグで閾値微調整">
       <canvas id="binCanvas"></canvas>
     </div>
     <input type="range" id="threshSlider" min="1" max="254" value="128" style="flex-grow:1; height:18px;">
     <span class="thresh-label" id="threshLabel">自動</span>
-    <button class="btn-icon" id="autoThreshBtn" style="height:24px; padding:1px 6px; font-size:0.7rem;" title="自動に戻す">自動</button>
+    <button class="mode-toggle-btn" id="autoThreshBtn" title="自動閾値に戻す">自動</button>
+    <button class="mode-toggle-btn" id="dotModeBtn" title="インクジェット等のドット文字（点と点の間）を繋ぎ合わせて認識率を高めます">ドット補正 🟢</button>
+    <button class="mode-toggle-btn" id="invertModeBtn" title="黒地に白インク・金属反射印字の場合に白黒反転します">白黒反転 🌗</button>
   </div>
 
   <!-- 4. ツールバー群 -->
@@ -243,6 +253,12 @@
   <div class="help-header">
     <h3 style="margin:0; font-size:1.1rem; color:#7ee787;">❓ 操作・ボタン説明ガイド</h3>
     <button class="btn-icon primary" id="closeHelpBtn" style="padding:4px 12px; font-weight:bold;">閉じる ✕</button>
+  </div>
+
+  <div class="help-section">
+    <h4>【IJP・ドット印字向け設定】</h4>
+    <div class="help-item"><span class="help-badge" style="color:#7ee787;">ドット補正 🟢</span><span>産業用インクジェットプリンター（IJP）等のドットマトリクス印字において、<b>点と点の間を自動結合・太らせて</b>通常の文字としてOCRエンジンに認識させます。</span></div>
+    <div class="help-item"><span class="help-badge">白黒反転 🌗</span><span>缶底の黒地や金属の白抜き印字・黄色ドットなどの場合、文字（黒）と背景（白）を反転させて認識させます。</span></div>
   </div>
 
   <div class="help-section">
@@ -308,6 +324,8 @@
   let view = { scale: 1.0, rot: 0, tx: 0, ty: 0 };
   let imageSource = null;
   let autoThreshold = true, manualThreshold = 128;
+  let isDotMode = false;     // IJPドットマトリクス結合補正フラグ
+  let isInvertMode = false;  // 白黒反転印字フラグ
   let activeRoiIndex = 0;
   let scanDebounceTimer = null;
   let isManualLocked = false; // 手動固定ロックフラグ
@@ -335,6 +353,8 @@
   const threshSlider = document.getElementById('threshSlider');
   const threshLabel = document.getElementById('threshLabel');
   const autoThreshBtn = document.getElementById('autoThreshBtn');
+  const dotModeBtn = document.getElementById('dotModeBtn');
+  const invertModeBtn = document.getElementById('invertModeBtn');
 
   const startCamBtn = document.getElementById('startCamBtn');
   const stopCamBtn = document.getElementById('stopCamBtn');
@@ -500,7 +520,6 @@
     updateDecodeDisplay();
   }
 
-  // 手動入力内容を画面上のアクティブ枠およびオーバーレイにも直ちに反映
   function updateDecodeDisplay() {
     const code = getCurrentInputCode();
     const d = decodeCode(code);
@@ -544,7 +563,6 @@
       rois[activeRoiIndex].code = code;
       rois[activeRoiIndex].dateText = d.incomplete ? "" : (d.dateText + (d.timeText ? ` ${d.timeText}` : ""));
       rois[activeRoiIndex].lineText = d.lineText;
-      // 手動修正時は等間隔ピッチを再生成してオーバーレイを再描画
       rois[activeRoiIndex].charBoxes = code.split('').map((ch, idx) => ({
         char: ch, relX: (idx + 0.5) / Math.max(code.length, 6)
       }));
@@ -693,12 +711,11 @@
     window.removeEventListener('pointermove', onRoiPointerMove);
     window.removeEventListener('pointerup', onRoiPointerUp);
     updateBinPreview();
-    // 手動固定ロック中でなければ自動スキャン
     if (!isManualLocked) triggerAutoScan();
   }
 
   function triggerAutoScan() {
-    if (isManualLocked) return; // ロック中はスキャンを完全ブロック
+    if (isManualLocked) return;
     if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
     scanDebounceTimer = setTimeout(() => {
       if (!isManualLocked && (imageSource || stream)) scanAllRois();
@@ -739,7 +756,7 @@
       octx.fillRect(-labelW / 2, rh / 2 + 4, labelW, labelH);
       octx.strokeRect(-labelW / 2, rh / 2 + 4, labelW, labelH);
 
-      // 1行目: 認識・手動入力コード
+      // 1行目: 認識・手動入力コード（実座標連動）
       octx.fillStyle = '#ffffff';
       octx.font = `bold ${codeFontSize}px monospace, system-ui`;
       octx.textAlign = 'center';
@@ -857,7 +874,7 @@
       activePointers.delete(e.pointerId);
       if (bgSwipeAction && activePointers.size === 0) {
         bgSwipeAction = null;
-        localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: autoThreshold, val: manualThreshold }));
+        localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: autoThreshold, val: manualThreshold, dot: isDotMode, inv: isInvertMode }));
         if (!isManualLocked) triggerAutoScan();
       }
       if (activePointers.size < 2) pinchStartDist = 0;
@@ -866,7 +883,7 @@
     stage.addEventListener('pointercancel', endPointer);
   }
 
-  // --- 二値化処理 ---
+  // --- 二値化＆ドット文字モルフォロジー（結合）処理 ---
   function cropAlignedRoi(roi) {
     const src = stream ? videoEl : imageSource;
     if (!src) return document.createElement('canvas');
@@ -908,7 +925,8 @@
     const hist = new Int32Array(256);
 
     for (let i = 0; i < data.length; i += 4) {
-      const g = Math.round(data[i] * 0.299 + data[i+1] * 0.587 + data[i+2] * 0.114);
+      let g = Math.round(data[i] * 0.299 + data[i+1] * 0.587 + data[i+2] * 0.114);
+      if (isInvertMode) g = 255 - g; // 白黒反転
       gray[i / 4] = g;
       hist[g]++;
     }
@@ -934,8 +952,40 @@
       threshSlider.value = manualThreshold;
     }
 
+    // 二値化（文字部=黒(0), 背景=白(255)）
+    const bin = new Uint8Array(w * h);
     for (let i = 0; i < gray.length; i++) {
-      const val = gray[i] >= thresh ? 255 : 0;
+      bin[i] = gray[i] >= thresh ? 255 : 0;
+    }
+
+    // ★ ドット文字（IJP）モード補正：離れたドット同士をモルフォロジー（膨張・結合）処理で繋ぐ
+    let finalBin = bin;
+    if (isDotMode) {
+      finalBin = new Uint8Array(w * h);
+      // 初期値は全白
+      finalBin.fill(255);
+      // ドットを繋ぐ半径（解像度に応じて適応：1〜2ピクセル）
+      const r = w > 240 ? 2 : 1;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (bin[y * w + x] === 0) { // 黒ドット発見
+            // 周囲のピクセルを黒にしてドット同士を接着
+            for (let dy = -r; dy <= r; dy++) {
+              const ny = y + dy;
+              if (ny < 0 || ny >= h) continue;
+              for (let dx = -r; dx <= r; dx++) {
+                const nx = x + dx;
+                if (nx < 0 || nx >= w) continue;
+                finalBin[ny * w + nx] = 0;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    for (let i = 0; i < finalBin.length; i++) {
+      const val = finalBin[i];
       const idx = i * 4;
       data[idx] = data[idx+1] = data[idx+2] = val;
     }
@@ -964,7 +1014,6 @@
   }
 
   async function scanAllRois() {
-    // ロック中、ビジー中、ソース不在、ヘルプ中はスキャンを行わない
     if (isManualLocked || isBusy || !(stream || imageSource) || isPausedForHelp) return;
     isBusy = true;
     try {
@@ -1181,7 +1230,6 @@
   }
 
   function setupEvents() {
-    // 手動入力時：手動固定モードにロックし、オーバーレイにも即座に手動値を固定表示
     codeInputs.forEach((inp, idx) => {
       inp.addEventListener('input', () => {
         inp.value = inp.value.toUpperCase().replace(/[^0-9A-Z]/g, '');
@@ -1195,7 +1243,6 @@
       inp.addEventListener('focus', () => inp.select());
     });
 
-    // 「手動 🔒 / 自動 🔓」ボタンを押して解除または手動固定
     lockModeBtn.addEventListener('click', () => {
       setManualLock(!isManualLocked);
       if (!isManualLocked) scanAllRois();
@@ -1214,7 +1261,6 @@
     startCamBtn.addEventListener('click', startCamera);
     stopCamBtn.addEventListener('click', stopCamera);
 
-    // ★ ユーザーが再スキャン（⚡）を押した時だけロックを解除して最新画像でスキャン実行
     scanNowBtn.addEventListener('click', () => {
       setManualLock(false);
       scanAllRois();
@@ -1274,7 +1320,7 @@
       autoThreshold = false;
       manualThreshold = Number(e.target.value);
       threshLabel.textContent = `手動 (${manualThreshold})`;
-      localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: false, val: manualThreshold }));
+      saveThresholdSettings();
       updateBinPreview();
     });
     threshSlider.addEventListener('change', () => {
@@ -1283,7 +1329,25 @@
 
     autoThreshBtn.addEventListener('click', () => {
       autoThreshold = true;
-      localStorage.setItem('fixed_ocr_thresh', JSON.stringify({ auto: true, val: manualThreshold }));
+      saveThresholdSettings();
+      updateBinPreview();
+      if (!isManualLocked) triggerAutoScan();
+    });
+
+    // ドット文字（IJP）モード切替
+    dotModeBtn.addEventListener('click', () => {
+      isDotMode = !isDotMode;
+      dotModeBtn.classList.toggle('active', isDotMode);
+      saveThresholdSettings();
+      updateBinPreview();
+      if (!isManualLocked) triggerAutoScan();
+    });
+
+    // 白黒反転切替
+    invertModeBtn.addEventListener('click', () => {
+      isInvertMode = !isInvertMode;
+      invertModeBtn.classList.toggle('active', isInvertMode);
+      saveThresholdSettings();
       updateBinPreview();
       if (!isManualLocked) triggerAutoScan();
     });
@@ -1317,6 +1381,12 @@
     });
   }
 
+  function saveThresholdSettings() {
+    localStorage.setItem('fixed_ocr_thresh', JSON.stringify({
+      auto: autoThreshold, val: manualThreshold, dot: isDotMode, inv: isInvertMode
+    }));
+  }
+
   function loadThresholdSetting() {
     try {
       const s = JSON.parse(localStorage.getItem('fixed_ocr_thresh'));
@@ -1324,6 +1394,10 @@
         autoThreshold = !!s.auto;
         manualThreshold = Number(s.val) || 128;
         threshSlider.value = manualThreshold;
+        isDotMode = !!s.dot;
+        isInvertMode = !!s.inv;
+        dotModeBtn.classList.toggle('active', isDotMode);
+        invertModeBtn.classList.toggle('active', isInvertMode);
       }
     } catch(_) {}
   }
