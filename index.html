@@ -1065,9 +1065,15 @@
           }
         }
 
-        let raw = (data.text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-        if (raw.length === 6 && raw[1] === '1') raw = raw[0] + 'I' + raw.slice(2);
+let raw = (data.text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
+if (raw.length === 6) {
+  // 2桁目：月はA-Lなので、1(数字)をI(アルファベット)に補正
+  if (raw[1] === '1') raw = raw[0] + 'I' + raw.slice(2);
+
+  // 3桁目：日は1-9またはA-Vなので、0(ゼロ)はアルファベットのO(オー=24日)に補正
+  if (raw[2] === '0') raw = raw.slice(0, 2) + 'O' + raw.slice(3);
+}
         if (detectedSymbols.length === raw.length) {
           roi.charBoxes = detectedSymbols;
         } else {
